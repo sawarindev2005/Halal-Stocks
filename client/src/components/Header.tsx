@@ -1,6 +1,7 @@
 import { Link, NavLink } from 'react-router';
 import { useTheme } from '../hooks/useTheme';
 import { BellIcon, LogoIcon, MoonIcon, SunIcon } from './icons';
+import { UserMenu } from './UserMenu';
 
 export function Header() {
   const { theme, toggle } = useTheme();
@@ -40,6 +41,7 @@ export function Header() {
           >
             {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
           </button>
+          <UserMenu />
         </div>
       </div>
     </header>

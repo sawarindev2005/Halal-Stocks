@@ -1,12 +1,29 @@
 # alerts/ — แจ้งเตือนราคาผ่าน Discord
 
-| ไฟล์                  | หน้าที่                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `alertRepository.ts`  | เก็บกฎใน SQLite (`node:sqlite` ที่มากับ Node) ไฟล์ `server/data/alerts.sqlite` — ใช้ `:memory:` ใน test |
-| `discordNotifier.ts`  | ส่งข้อความไป webhook (retry 1 ครั้งเมื่อโดน rate limit) + จัดรูปแบบข้อความภาษาไทย                       |
-| `alertChecker.ts`     | ตรวจกฎทั้งหมดหนึ่งรอบ: ดึงราคาผ่าน `PriceService` (cache เดียวกับ API) → ตรวจเงื่อนไข → ส่ง → บันทึก    |
-| `scheduler.ts`        | รัน checker ตาม cron (`ALERT_CHECK_CRON`, ค่าเริ่มต้นทุก 5 นาที)                                        |
-| `../routes/alerts.ts` | API `/api/alerts`                                                                                       |
+| ไฟล์                      | หน้าที่                                                                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `alertRepository.ts`      | เก็บกฎใน SQLite (`node:sqlite`) ไฟล์ `server/data/alerts.sqlite` — ใช้ `:memory:` ใน test, กฎมี `user_id`      |
+| `mysqlAlertRepository.ts` | เหมือนกันแต่เก็บใน MySQL (เมื่อตั้ง `DATABASE_URL`)                                                            |
+| `discordNotifier.ts`      | ส่งข้อความไป webhook ห้องรวม (retry 1 ครั้งเมื่อโดน rate limit) + จัดรูปแบบข้อความภาษาไทย                      |
+| `delivery.ts`             | ส่งแจ้งเตือนถึงเจ้าของกฎ: DM ผ่านบอท → (ถ้าเลือกไว้) ห้องรวมพร้อมแท็กชื่อ, อัปเดตสถานะ DM ของบัญชี             |
+| `alertChecker.ts`         | ตรวจกฎหนึ่งรอบ (ทุกคน หรือคนเดียวตอนกด "ตรวจตอนนี้"): ดึงราคาผ่าน `PriceService` → ตรวจเงื่อนไข → ส่ง → บันทึก |
+| `scheduler.ts`            | รัน checker ตาม cron (`ALERT_CHECK_CRON`, ค่าเริ่มต้นทุก 5 นาที)                                               |
+| `../routes/alerts.ts`     | API `/api/alerts` (ต้อง login, เห็นเฉพาะกฎของตัวเอง)                                                           |
+
+บัญชี, session และ login อยู่ที่ `../auth/` และ `../routes/auth.ts`, `../routes/me.ts`
+ตัวเรียก Discord API (OAuth, บอท) อยู่ที่ `../discord/` — ตั้งค่าตาม [`docs/discord-bot-setup.md`](../../../docs/discord-bot-setup.md)
+
+## ส่งไปที่ไหน
+
+| ตั้งค่าไว้         | กฎของผู้ใช้                                                           | กฎเก่าที่ไม่มีเจ้าของ |
+| ------------------ | --------------------------------------------------------------------- | --------------------- |
+| บอท + webhook      | DM; ถ้า DM ไม่ถึงและผู้ใช้เปิด "ส่งเข้าห้องรวมแทน" → ห้องรวม แท็กชื่อ | ห้องรวม               |
+| บอทอย่างเดียว      | DM                                                                    | ส่งไม่ได้ (error)     |
+| webhook อย่างเดียว | ห้องรวม แท็กชื่อ                                                      | ห้องรวม               |
+| ไม่มีทั้งคู่       | ข้ามรอบตรวจ (กฎถูกบันทึกแต่ไม่ส่ง)                                    | —                     |
+
+ทุกครั้งที่ส่ง DM ระบบบันทึกสถานะ DM ของบัญชี (`ok` / `dm_closed` / `not_in_server`) ให้หน้าเว็บบอกวิธีแก้
+error อื่น (Discord ล่ม, token ผิด) ไม่เปลี่ยนสถานะ
 
 ## เงื่อนไข
 
@@ -26,17 +43,24 @@
 
 ถ้าแก้เงื่อนไข/ตัวเลข หรือปิดแล้วเปิดกฎใหม่ ประวัติการแจ้งจะถูกล้าง กฎเริ่มนับใหม่
 ถ้าส่ง Discord ไม่สำเร็จ จะไม่บันทึกว่าแจ้งแล้ว รอบถัดไปจะลองใหม่
+รอบตรวจทำทีละรอบ (คิว) — รอบตามเวลาและ "ตรวจตอนนี้" จะไม่ประเมินกฎเดียวกันพร้อมกันจนส่งซ้ำ
 
 ## API
 
+ทุก endpoint ต้องมี session cookie (`ssw_session`) ไม่งั้นได้ `401 AUTH_REQUIRED`
+กฎของคนอื่นตอบ `404` เหมือนไม่มีอยู่
+
 | Endpoint                  | คำอธิบาย                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------- |
-| `GET /api/alerts?symbol=` | รายการกฎ                                                                        |
+| `GET /api/alerts?symbol=` | รายการกฎของตัวเอง                                                               |
 | `POST /api/alerts`        | เพิ่มกฎ `{ symbol, condition, threshold, cooldownMinutes? }` (ค่าเริ่มต้น 1440) |
 | `PATCH /api/alerts/:id`   | แก้ `condition` `threshold` `cooldownMinutes` `active`                          |
 | `DELETE /api/alerts/:id`  | ลบกฎ                                                                            |
-| `GET /api/alerts/status`  | ตั้ง webhook แล้วหรือยัง, รอบถัดไป, ผลรอบล่าสุด                                 |
-| `POST /api/alerts/test`   | ส่งข้อความทดสอบเข้า Discord                                                     |
-| `POST /api/alerts/check`  | ตรวจทันทีโดยไม่ต้องรอรอบ                                                        |
+| `GET /api/alerts/status`  | ส่งได้หรือยัง, รอบถัดไป, ปัญหาในรอบล่าสุด (เฉพาะกฎของตัวเอง)                    |
+| `POST /api/alerts/check`  | ตรวจกฎของตัวเองทันทีโดยไม่ต้องรอรอบ                                             |
 
-symbol ต้องอยู่ใน `shariah_list.json` และมีกฎได้สูงสุด 200 กฎ
+บัญชี (`/api/me`): `GET` ข้อมูลบัญชี (`user: null` ถ้ายังไม่ login), `PATCH { dmFallback }`,
+`POST /dm-test` ส่ง DM ทดสอบ, `DELETE` ลบบัญชีพร้อมกฎทั้งหมด
+Login: `GET /api/auth/discord?next=` → Discord → `GET /api/auth/discord/callback`, ออก: `POST /api/auth/logout`
+
+symbol ต้องอยู่ใน `shariah_list.json` และแต่ละบัญชีมีกฎได้สูงสุด 200 กฎ

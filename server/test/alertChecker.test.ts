@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlertRule, Quote, QuoteResult } from '@shared/types';
 import { createAlertChecker, isConditionMet, shouldTrigger } from '../src/alerts/alertChecker.js';
 import { SqliteAlertRepository } from '../src/alerts/alertRepository.js';
-import type { DiscordMessage, Notifier } from '../src/alerts/discordNotifier.js';
+import type { AlertDelivery } from '../src/alerts/delivery.js';
+import type { DiscordMessage } from '../src/alerts/discordNotifier.js';
 import type { PriceService } from '../src/services/priceService.js';
 
 const NOW = new Date('2026-10-19T15:00:00.000Z');
@@ -26,6 +27,7 @@ function quote(overrides: Partial<Quote> = {}): Quote {
 function rule(overrides: Partial<AlertRule> = {}): AlertRule {
   return {
     id: 1,
+    userId: null,
     symbol: 'NVDA',
     condition: 'price_below',
     threshold: 200,
@@ -95,14 +97,14 @@ function fakePrices(results: QuoteResult[]) {
   } satisfies PriceService;
 }
 
-function fakeNotifier() {
-  const sent: DiscordMessage[] = [];
+function fakeDelivery() {
+  const sent: { rule: AlertRule; message: DiscordMessage }[] = [];
   return {
     sent,
-    send: vi.fn(async (m: DiscordMessage) => {
-      sent.push(m);
+    deliver: vi.fn(async (rule: AlertRule, message: DiscordMessage) => {
+      sent.push({ rule, message });
     }),
-  } satisfies Notifier & { sent: DiscordMessage[] };
+  } satisfies AlertDelivery & { sent: unknown[] };
 }
 
 describe('createAlertChecker', () => {
@@ -119,15 +121,15 @@ describe('createAlertChecker', () => {
   it('sends one message per triggered rule and records the trigger', async () => {
     const hit = await repo.create({ symbol: 'NVDA', condition: 'price_below', threshold: 200 });
     await repo.create({ symbol: 'NVDA', condition: 'price_above', threshold: 300 }); // not met
-    const notifier = fakeNotifier();
+    const delivery = fakeDelivery();
     const prices = fakePrices([ok(quote())]);
-    const checker = createAlertChecker({ repo, prices, notifier, now: () => clock });
+    const checker = createAlertChecker({ repo, prices, delivery, now: () => clock });
 
     const summary = await checker.runOnce();
 
     expect(summary).toMatchObject({ checked: 2, triggered: 1, skippedReason: null, errors: [] });
     expect(prices.getQuotes).toHaveBeenCalledWith(['NVDA']); // de-duplicated
-    expect(notifier.sent[0]!.embeds![0]!.title).toContain('NVDA ราคาต่ำกว่า 200.00');
+    expect(delivery.sent[0]!.message.embeds![0]!.title).toContain('NVDA ราคาต่ำกว่า 200.00');
     expect(await repo.get(hit.id)).toMatchObject({
       lastTriggeredAt: NOW.toISOString(),
       lastTriggeredPrice: 190,
@@ -143,60 +145,62 @@ describe('createAlertChecker', () => {
       threshold: 200,
       cooldownMinutes: 60,
     });
-    const notifier = fakeNotifier();
+    const delivery = fakeDelivery();
     let marketTime = '2026-10-19T14:55:00.000Z';
     const prices = {
       getQuotes: vi.fn(async () => [ok(quote({ marketTime }))]),
       getHistory: vi.fn(),
     } satisfies PriceService;
-    const checker = createAlertChecker({ repo, prices, notifier, now: () => clock });
+    const checker = createAlertChecker({ repo, prices, delivery, now: () => clock });
 
     await checker.runOnce();
     clock = new Date(NOW.getTime() + 30 * MINUTE);
     marketTime = '2026-10-19T15:25:00.000Z';
     await checker.runOnce();
-    expect(notifier.send).toHaveBeenCalledTimes(1);
+    expect(delivery.deliver).toHaveBeenCalledTimes(1);
 
     clock = new Date(NOW.getTime() + 61 * MINUTE);
     marketTime = '2026-10-19T15:56:00.000Z';
     await checker.runOnce();
-    expect(notifier.send).toHaveBeenCalledTimes(2);
+    expect(delivery.deliver).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the rule un-triggered when Discord fails, so the next pass retries', async () => {
     const r = await repo.create({ symbol: 'NVDA', condition: 'price_below', threshold: 200 });
-    const notifier: Notifier = { send: vi.fn().mockRejectedValue(new Error('Discord down')) };
-    const checker = createAlertChecker({ repo, prices: fakePrices([ok(quote())]), notifier });
+    const delivery: AlertDelivery = {
+      deliver: vi.fn().mockRejectedValue(new Error('Discord down')),
+    };
+    const checker = createAlertChecker({ repo, prices: fakePrices([ok(quote())]), delivery });
 
     const summary = await checker.runOnce();
 
     expect(summary.triggered).toBe(0);
     expect(summary.errors).toEqual([{ symbol: 'NVDA', alertId: r.id, message: 'Discord down' }]);
-    expect((await await repo.get(r.id))!.lastTriggeredAt).toBeNull();
+    expect((await repo.get(r.id))!.lastTriggeredAt).toBeNull();
   });
 
   it('reports symbols whose quote failed and still checks the others', async () => {
     await repo.create({ symbol: 'NVDA', condition: 'price_below', threshold: 200 });
     await repo.create({ symbol: 'AAPL', condition: 'price_above', threshold: 1 });
-    const notifier = fakeNotifier();
+    const delivery = fakeDelivery();
     const prices = fakePrices([
       ok(quote()),
       { symbol: 'AAPL', ok: false, error: 'socket hang up' },
     ]);
 
-    const summary = await createAlertChecker({ repo, prices, notifier }).runOnce();
+    const summary = await createAlertChecker({ repo, prices, delivery }).runOnce();
 
     expect(summary.triggered).toBe(1);
     expect(summary.errors).toEqual([{ symbol: 'AAPL', message: 'socket hang up' }]);
   });
 
-  it('skips the pass when no webhook is configured', async () => {
+  it('skips the pass when Discord delivery is not configured', async () => {
     await repo.create({ symbol: 'NVDA', condition: 'price_below', threshold: 200 });
     const prices = fakePrices([ok(quote())]);
 
-    const summary = await createAlertChecker({ repo, prices, notifier: null }).runOnce();
+    const summary = await createAlertChecker({ repo, prices, delivery: null }).runOnce();
 
-    expect(summary.skippedReason).toMatch(/DISCORD_WEBHOOK_URL/);
+    expect(summary.skippedReason).toMatch(/DISCORD_BOT_TOKEN/);
     expect(prices.getQuotes).not.toHaveBeenCalled();
   });
 
@@ -205,20 +209,20 @@ describe('createAlertChecker', () => {
     await repo.update(r.id, { active: false });
     const prices = fakePrices([ok(quote())]);
 
-    await createAlertChecker({ repo, prices, notifier: fakeNotifier() }).runOnce();
+    await createAlertChecker({ repo, prices, delivery: fakeDelivery() }).runOnce();
 
     expect(prices.getQuotes).not.toHaveBeenCalled();
   });
 
   it('joins an in-progress pass instead of sending twice', async () => {
     await repo.create({ symbol: 'NVDA', condition: 'price_below', threshold: 200 });
-    const notifier = fakeNotifier();
-    const checker = createAlertChecker({ repo, prices: fakePrices([ok(quote())]), notifier });
+    const delivery = fakeDelivery();
+    const checker = createAlertChecker({ repo, prices: fakePrices([ok(quote())]), delivery });
 
     const [a, b] = await Promise.all([checker.runOnce(), checker.runOnce()]);
 
     expect(a).toBe(b);
-    expect(notifier.send).toHaveBeenCalledTimes(1);
+    expect(delivery.deliver).toHaveBeenCalledTimes(1);
   });
 
   it('never rejects, even when the repository throws', async () => {
@@ -231,9 +235,41 @@ describe('createAlertChecker', () => {
     const summary = await createAlertChecker({
       repo: broken,
       prices: fakePrices([]),
-      notifier: fakeNotifier(),
+      delivery: fakeDelivery(),
     }).runOnce();
 
     expect(summary.errors).toEqual([{ symbol: '*', message: 'database is locked' }]);
+  });
+});
+
+describe('createAlertChecker per user', () => {
+  let repo: SqliteAlertRepository;
+  beforeEach(() => {
+    repo = new SqliteAlertRepository(':memory:');
+  });
+  afterEach(() => repo.close());
+
+  const ok = (q: Quote): QuoteResult => ({ symbol: q.symbol, ok: true, quote: q });
+
+  it("checks only that user's rules and leaves lastCheck to full passes", async () => {
+    await repo.create({ symbol: 'NVDA', condition: 'price_below', threshold: 200, userId: 1 });
+    await repo.create({ symbol: 'NVDA', condition: 'price_below', threshold: 200, userId: 2 });
+    const delivery = fakeDelivery();
+    const checker = createAlertChecker({
+      repo,
+      prices: fakePrices([ok(quote())]),
+      delivery,
+      now: () => NOW,
+    });
+
+    const summary = await checker.runOnce({ userId: 1 });
+
+    expect(summary).toMatchObject({ checked: 1, triggered: 1 });
+    expect(delivery.sent.map((s) => s.rule.userId)).toEqual([1]);
+    expect(checker.lastCheck()).toBeNull();
+
+    await checker.runOnce();
+    expect(delivery.sent.map((s) => s.rule.userId)).toEqual([1, 2]);
+    expect(checker.lastCheck()).not.toBeNull();
   });
 });

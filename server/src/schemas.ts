@@ -47,6 +47,7 @@ export const historyQuerySchema = z.object({
 // Alerts
 // ---------------------------------------------------------------------------
 
+/** Per user */
 export const MAX_ALERTS = 200;
 const MAX_COOLDOWN_MINUTES = 7 * 24 * 60;
 
@@ -95,3 +96,13 @@ export const alertIdParamsSchema = z.object({
 export const alertsQuerySchema = z.object({
   symbol: symbolSchema.optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Account
+// ---------------------------------------------------------------------------
+
+export const updateMeSchema = z
+  .object({ dmFallback: z.boolean() })
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'Provide at least one field to update');

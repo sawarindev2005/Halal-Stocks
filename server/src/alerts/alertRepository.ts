@@ -18,19 +18,35 @@ export interface TriggerRecord {
   marketTime: string | null;
 }
 
+/** A rule to store. `userId` is the owner; leave it out only in tests of the storage itself. */
+export type NewAlert = CreateAlertInput & { userId?: number | null };
+
+export interface AlertListFilter {
+  /** Only this user's rules */
+  userId?: number;
+  symbol?: string;
+  activeOnly?: boolean;
+}
+
 /**
  * Storage for alert rules. Async so it can be backed by a network database (MySQL, see
  * mysqlAlertRepository.ts) as well as the built-in SQLite file.
+ * Ownership is checked by the routes (get → compare userId); the repository stores it.
  */
 export interface AlertRepository {
-  list(filter?: { symbol?: string; activeOnly?: boolean }): Promise<AlertRule[]>;
+  list(filter?: AlertListFilter): Promise<AlertRule[]>;
   get(id: number): Promise<AlertRule | undefined>;
-  count(): Promise<number>;
-  create(input: CreateAlertInput, now?: Date): Promise<AlertRule>;
+  /** All rules, or only one user's */
+  count(filter?: { userId?: number }): Promise<number>;
+  create(input: NewAlert, now?: Date): Promise<AlertRule>;
   /** Resolves to undefined when the rule does not exist. */
   update(id: number, patch: UpdateAlertInput): Promise<AlertRule | undefined>;
   /** Resolves to false when the rule does not exist. */
   delete(id: number): Promise<boolean>;
+  /** Removes every rule of a user (account deletion). Resolves to the number removed. */
+  deleteByUser(userId: number): Promise<number>;
+  /** Gives rules without an owner (made before accounts existed) to `userId`. */
+  claimUnowned(userId: number): Promise<number>;
   markTriggered(id: number, record: TriggerRecord): Promise<void>;
   close(): Promise<void>;
 }
@@ -50,6 +66,7 @@ export function needsTriggerReset(current: AlertRule, next: AlertRule): boolean 
 /** Column layout shared by the SQLite and MySQL tables. */
 export interface AlertRow {
   id: number;
+  user_id: number | null;
   symbol: string;
   condition: string;
   threshold: number;
@@ -61,11 +78,29 @@ export interface AlertRow {
   last_market_time: string | null;
 }
 
-const SCHEMA_VERSION = 1;
+/** WHERE clause shared by both implementations (`condition` is not used, so no quoting needed). */
+export function listWhere({ userId, symbol, activeOnly = false }: AlertListFilter = {}) {
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+  if (userId !== undefined) {
+    where.push('user_id = ?');
+    params.push(userId);
+  }
+  if (symbol) {
+    where.push('symbol = ?');
+    params.push(symbol);
+  }
+  if (activeOnly) where.push('active = 1');
+  return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
+}
+
+// Version 2 added alerts.user_id (accounts).
+const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS alerts (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id              INTEGER,
     symbol               TEXT    NOT NULL,
     condition            TEXT    NOT NULL
                          CHECK (condition IN ('price_above', 'price_below', 'change_up', 'change_down')),
@@ -83,6 +118,7 @@ const SCHEMA = `
 export function toRule(row: AlertRow): AlertRule {
   return {
     id: row.id,
+    userId: row.user_id ?? null,
     symbol: row.symbol,
     condition: row.condition as AlertCondition,
     threshold: row.threshold,
@@ -105,19 +141,26 @@ export class SqliteAlertRepository implements AlertRepository {
   constructor(path: string = DEFAULT_ALERTS_DB_PATH) {
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
+    this.migrate();
+  }
+
+  /** Files created before accounts existed have no user_id column yet. */
+  private migrate() {
+    const columns = this.db.prepare('PRAGMA table_info(alerts)').all() as { name: string }[];
+    if (!columns.some((c) => c.name === 'user_id')) {
+      this.db.exec('ALTER TABLE alerts ADD COLUMN user_id INTEGER');
+    }
+    this.db.exec('CREATE INDEX IF NOT EXISTS alerts_user ON alerts (user_id)');
     this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
 
-  async list({ symbol, activeOnly = false }: { symbol?: string; activeOnly?: boolean } = {}) {
-    const where: string[] = [];
-    const params: (string | number)[] = [];
-    if (symbol) {
-      where.push('symbol = ?');
-      params.push(symbol);
-    }
-    if (activeOnly) where.push('active = 1');
-    const sql = `SELECT * FROM alerts ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id`;
-    return (this.db.prepare(sql).all(...params) as unknown as AlertRow[]).map(toRule);
+  async list(filter: AlertListFilter = {}) {
+    const { sql, params } = listWhere(filter);
+    return (
+      this.db
+        .prepare(`SELECT * FROM alerts ${sql} ORDER BY id`)
+        .all(...params) as unknown as AlertRow[]
+    ).map(toRule);
   }
 
   async get(id: number) {
@@ -126,18 +169,22 @@ export class SqliteAlertRepository implements AlertRepository {
     return row ? toRule(row) : undefined;
   }
 
-  async count() {
-    const row = this.db.prepare('SELECT COUNT(*) AS n FROM alerts').get() as { n: number };
+  async count({ userId }: { userId?: number } = {}) {
+    const { sql, params } = listWhere({ userId });
+    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM alerts ${sql}`).get(...params) as {
+      n: number;
+    };
     return row.n;
   }
 
-  async create(input: CreateAlertInput, now: Date = new Date()) {
+  async create(input: NewAlert, now: Date = new Date()) {
     const result = this.db
       .prepare(
-        `INSERT INTO alerts (symbol, condition, threshold, cooldown_minutes, active, created_at)
-         VALUES (?, ?, ?, ?, 1, ?)`,
+        `INSERT INTO alerts (user_id, symbol, condition, threshold, cooldown_minutes, active, created_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?)`,
       )
       .run(
+        input.userId ?? null,
         input.symbol,
         input.condition,
         input.threshold,
@@ -165,6 +212,16 @@ export class SqliteAlertRepository implements AlertRepository {
 
   async delete(id: number) {
     return this.db.prepare('DELETE FROM alerts WHERE id = ?').run(id).changes > 0;
+  }
+
+  async deleteByUser(userId: number) {
+    return Number(this.db.prepare('DELETE FROM alerts WHERE user_id = ?').run(userId).changes);
+  }
+
+  async claimUnowned(userId: number) {
+    return Number(
+      this.db.prepare('UPDATE alerts SET user_id = ? WHERE user_id IS NULL').run(userId).changes,
+    );
   }
 
   async markTriggered(id: number, { at, price, marketTime }: TriggerRecord) {

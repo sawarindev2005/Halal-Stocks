@@ -59,8 +59,8 @@ describe('thresholdError', () => {
 
 describe('alertErrorMessage', () => {
   it('translates known API error codes', () => {
-    expect(alertErrorMessage(new ApiRequestError(409, 'WEBHOOK_NOT_CONFIGURED', 'x'))).toMatch(
-      /DISCORD_WEBHOOK_URL/,
+    expect(alertErrorMessage(new ApiRequestError(409, 'DELIVERY_NOT_CONFIGURED', 'x'))).toMatch(
+      /DISCORD_BOT_TOKEN/,
     );
     expect(alertErrorMessage(new ApiRequestError(502, 'DISCORD_ERROR', 'HTTP 404'))).toBe(
       'ส่งไป Discord ไม่สำเร็จ: HTTP 404',

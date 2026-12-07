@@ -46,7 +46,10 @@ export function thresholdError(condition: AlertCondition, raw: string): string |
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  WEBHOOK_NOT_CONFIGURED: 'ยังไม่ได้ตั้ง DISCORD_WEBHOOK_URL ในไฟล์ .env',
+  AUTH_REQUIRED: 'เซสชันหมดอายุ เข้าสู่ระบบด้วย Discord อีกครั้ง',
+  DELIVERY_NOT_CONFIGURED:
+    'เซิร์ฟเวอร์ยังไม่ได้ตั้ง Discord (DISCORD_BOT_TOKEN หรือ DISCORD_WEBHOOK_URL) จึงยังส่งแจ้งเตือนไม่ได้',
+  BOT_NOT_CONFIGURED: 'เซิร์ฟเวอร์ยังไม่ได้ตั้งบอท Discord (DISCORD_BOT_TOKEN) จึงส่ง DM ไม่ได้',
   UNKNOWN_SYMBOL: 'หุ้นนี้ไม่อยู่ในรายชื่อหุ้นชาริอะห์ จึงตั้งแจ้งเตือนไม่ได้',
   ALERT_LIMIT_REACHED: 'ตั้งการแจ้งเตือนครบจำนวนสูงสุดแล้ว ลบกฎเก่าก่อน',
   ALERT_NOT_FOUND: 'ไม่พบกฎนี้แล้ว อาจถูกลบไปก่อนหน้า',

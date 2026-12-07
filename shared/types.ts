@@ -85,6 +85,8 @@ export const DEFAULT_ALERT_COOLDOWN_MINUTES = 1440;
 
 export interface AlertRule {
   id: number;
+  /** Owner (users.id). null only for rules created before accounts existed, until claimed. */
+  userId: number | null;
   symbol: string;
   condition: AlertCondition;
   threshold: number;
@@ -132,11 +134,65 @@ export interface AlertCheckSummary {
 }
 
 export interface AlertStatusResponse {
-  webhookConfigured: boolean;
+  /** A Discord bot (DM) or the shared alert channel is set up on the server */
+  deliveryConfigured: boolean;
   /** Cron expression of the background check */
   schedule: string;
   nextCheckAt: string | null;
-  lastCheck: AlertCheckSummary | null;
+  /** When the last scheduled pass finished */
+  lastCheckAt: string | null;
+  /** Problems from the last scheduled pass that concern the current user's rules */
+  lastErrors: AlertCheckSummary['errors'];
+}
+
+// ---------------------------------------------------------------------------
+// Accounts (Login with Discord) and DM delivery
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether the bot can DM the user, as of the last attempt or check:
+ * unknown (never tried), ok, dm_closed (user blocks DMs from server members),
+ * not_in_server (the bot can only DM people who share a server with it).
+ */
+export const DM_STATUSES = ['unknown', 'ok', 'dm_closed', 'not_in_server'] as const;
+export type DmStatus = (typeof DM_STATUSES)[number];
+
+export interface Me {
+  id: number;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  createdAt: string;
+  /** Post to the shared alert channel (with a mention) when a DM cannot be delivered */
+  dmFallback: boolean;
+  dmStatus: DmStatus;
+  dmCheckedAt: string | null;
+  alertCount: number;
+}
+
+export interface MeResponse {
+  /** null when not logged in */
+  user: Me | null;
+  auth: {
+    /** Login with Discord is configured on the server */
+    loginAvailable: boolean;
+    /** A bot token is set, so alerts go out as DMs */
+    botConfigured: boolean;
+    /** The shared alert channel (DISCORD_WEBHOOK_URL) exists, so the fallback can be offered */
+    fallbackAvailable: boolean;
+    /** Invite link to the Discord server the bot is in */
+    inviteUrl: string | null;
+  };
+}
+
+export interface UpdateMeInput {
+  dmFallback?: boolean;
+}
+
+export interface DmTestResponse {
+  ok: boolean;
+  dmStatus: DmStatus;
+  dmCheckedAt: string;
 }
 
 export interface ApiError {

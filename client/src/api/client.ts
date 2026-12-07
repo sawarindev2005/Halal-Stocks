@@ -6,13 +6,16 @@ import type {
   AlertStatusResponse,
   ApiError,
   CreateAlertInput,
+  DmTestResponse,
   HistoryInterval,
   HistoryRange,
   HistoryResponse,
   Market,
+  MeResponse,
   QuotesResponse,
   StocksResponse,
   UpdateAlertInput,
+  UpdateMeInput,
 } from '@shared/types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
@@ -45,6 +48,8 @@ async function fetchJson<T>(path: string, opts: RequestOptions | AbortSignal = {
     res = await fetch(`${API_BASE}${path}`, {
       signal,
       method,
+      // The session cookie, also when the API lives on another origin (VITE_API_BASE_URL)
+      credentials: 'include',
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -112,10 +117,24 @@ export const api = {
       fetchJson<AlertResponse>(`/api/alerts/${id}`, { method: 'PATCH', body: patch }),
     remove: (id: number) => fetchJson<void>(`/api/alerts/${id}`, { method: 'DELETE' }),
     status: (signal?: AbortSignal) => fetchJson<AlertStatusResponse>('/api/alerts/status', signal),
-    test: () => fetchJson<{ ok: true }>('/api/alerts/test', { method: 'POST' }),
     check: () => fetchJson<AlertCheckSummary>('/api/alerts/check', { method: 'POST' }),
   },
+
+  me: {
+    get: (signal?: AbortSignal) => fetchJson<MeResponse>('/api/me', signal),
+    update: (patch: UpdateMeInput) =>
+      fetchJson<MeResponse>('/api/me', { method: 'PATCH', body: patch }),
+    dmTest: () => fetchJson<DmTestResponse>('/api/me/dm-test', { method: 'POST' }),
+    remove: () => fetchJson<void>('/api/me', { method: 'DELETE' }),
+    logout: () => fetchJson<void>('/api/auth/logout', { method: 'POST' }),
+  },
 };
+
+/** Full-page navigation to Discord's consent page; `next` is where to land afterwards. */
+export function loginUrl(next?: string): string {
+  const query = next && next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
+  return `${API_BASE}/api/auth/discord${query}`;
+}
 
 // The list rarely changes, so keep it for the whole session.
 export function useStocks() {
@@ -154,20 +173,22 @@ export function useHistory(symbol: string, range: HistoryRange, interval: Histor
 // ---------------------------------------------------------------------------
 
 /** All alerts, or only those of `symbol`. Refetched every minute so "last sent" stays current. */
-export function useAlerts(symbol?: string) {
+export function useAlerts(symbol?: string, { enabled = true } = {}) {
   return useQuery({
     queryKey: ['alerts', 'list', symbol ?? null],
     queryFn: ({ signal }) => api.alerts.list(symbol, signal),
     select: (data) => data.alerts,
     refetchInterval: 60_000,
+    enabled,
   });
 }
 
-export function useAlertStatus() {
+export function useAlertStatus({ enabled = true } = {}) {
   return useQuery({
     queryKey: ['alerts', 'status'],
     queryFn: ({ signal }) => api.alerts.status(signal),
     refetchInterval: 60_000,
+    enabled,
   });
 }
 
@@ -188,6 +209,47 @@ export const useUpdateAlert = () =>
 export const useDeleteAlert = () => useAlertMutation(api.alerts.remove);
 export const useCheckAlertsNow = () => useAlertMutation<void, AlertCheckSummary>(api.alerts.check);
 
-export function useTestWebhook() {
-  return useMutation({ mutationFn: api.alerts.test });
+// ---------------------------------------------------------------------------
+// Account
+// ---------------------------------------------------------------------------
+
+/** Who is logged in (`user: null` when nobody) and what the server has set up. */
+export function useMe() {
+  return useQuery({
+    queryKey: ['me'],
+    queryFn: ({ signal }) => api.me.get(signal),
+    staleTime: 60_000,
+  });
 }
+
+export function useUpdateMe() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.me.update,
+    onSuccess: (data) => queryClient.setQueryData(['me'], data),
+  });
+}
+
+/** Sends a test DM; the result is also stored as the account's DM status. */
+export function useDmTest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.me.dmTest,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['me'] }),
+  });
+}
+
+/** Logging out and deleting the account both forget everything that belonged to the user. */
+function useEndSession(fn: () => Promise<void>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: async () => {
+      queryClient.removeQueries({ queryKey: ['alerts'] });
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+    },
+  });
+}
+
+export const useLogout = () => useEndSession(api.me.logout);
+export const useDeleteAccount = () => useEndSession(api.me.remove);

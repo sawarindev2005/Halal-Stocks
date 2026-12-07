@@ -12,8 +12,9 @@
   ค้นหา, กรองตามตลาด/กลุ่มอุตสาหกรรม, เรียงตามคอลัมน์ และรีเฟรชราคาอัตโนมัติทุก 60 วินาที
 - **หน้ารายละเอียด (`/stock/:symbol`)** — กราฟแท่งเทียน + volume, เลือกช่วง 1M/3M/6M/1Y/5Y,
   เปิด/ปิดเส้น MA 20/50/100/200, การ์ดสรุปราคา สูง/ต่ำของช่วง 52 สัปดาห์ และข้อมูลการคัดกรองชาริอะห์
-- **แจ้งเตือนราคาผ่าน Discord** — ตั้งกฎในหน้าหุ้น (ราคาสูง/ต่ำกว่า X, ขึ้น/ลงเกิน X% ในวัน) ระบบตรวจทุก 5 นาที
-  และส่งข้อความเข้าห้อง Discord ของคุณ, หน้า `/alerts` รวมกฎทั้งหมด เปิด/ปิด/ลบได้ — ดู [แจ้งเตือนราคาผ่าน Discord](#แจ้งเตือนราคาผ่าน-discord)
+- **แจ้งเตือนราคาผ่าน Discord** — เข้าสู่ระบบด้วย Discord แล้วตั้งกฎในหน้าหุ้น (ราคาสูง/ต่ำกว่า X, ขึ้น/ลงเกิน X% ในวัน)
+  ระบบตรวจทุก 5 นาทีและให้บอทส่งข้อความส่วนตัว (DM) ถึงเจ้าของกฎ แต่ละคนเห็นเฉพาะกฎของตัวเอง,
+  หน้า `/alerts` รวมกฎทั้งหมด เปิด/ปิด/ลบได้ — ดู [แจ้งเตือนราคาผ่าน Discord](#แจ้งเตือนราคาผ่าน-discord)
 - **สรุปข่าวประจำวันเข้า Discord** — ทุกวัน 07:00 น. ดึงข่าวหุ้นชาริอะห์ในรายชื่อ, การเงินอิสลาม, ตลาดหุ้น และเทค
   ให้ AI (Claude หรือ Gemini) สรุปเป็นภาษาไทยหมวดละ 2–3 ข่าวพร้อมลิงก์ ไม่ส่งข่าวซ้ำ — ดู [สรุปข่าวประจำวัน](#สรุปข่าวประจำวัน)
 - โหมดมืด/สว่าง, ใช้บนมือถือได้ (ทดสอบที่ความกว้าง 320px ขึ้นไป), loading skeleton และ error state ทุกหน้า
@@ -25,7 +26,7 @@
 | Frontend   | React 19, Vite, TypeScript, React Router, TanStack Query, Tailwind CSS v4                   |
 | กราฟ       | [lightweight-charts](https://github.com/tradingview/lightweight-charts) (TradingView)       |
 | Backend    | Express 5 + TypeScript (รันด้วย tsx), zod                                                   |
-| แจ้งเตือน  | `node-cron`, Discord webhook                                                                |
+| แจ้งเตือน  | `node-cron`, Discord bot (DM) + webhook                                                     |
 | ฐานข้อมูล  | MySQL 8 (Docker) หรือ SQLite ที่มากับ Node (`node:sqlite`) ตอนรันในเครื่อง                  |
 | สรุปข่าว   | RSS (`rss-parser`), Claude API หรือ Gemini API (เลือกได้)                                   |
 | Deploy     | Docker Compose (MySQL + server + nginx)                                                     |
@@ -43,19 +44,22 @@ cp .env.example .env    # (Windows PowerShell: Copy-Item .env.example .env)
 
 ค่าใน `.env`:
 
-| ตัวแปร                                   | ค่าเริ่มต้น                  | คำอธิบาย                                                                            |
-| ---------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
-| `PORT`                                   | `4000`                       | พอร์ตของ API server                                                                 |
-| `CLIENT_ORIGIN`                          | `http://localhost:5173`      | origin ของหน้าเว็บที่อนุญาตผ่าน CORS                                                |
-| `DISCORD_WEBHOOK_URL`                    | _(ว่าง)_                     | Discord webhook สำหรับแจ้งเตือน ถ้าว่าง กฎจะถูกบันทึกแต่ไม่ส่ง                      |
-| `ALERT_CHECK_CRON`                       | `*/5 * * * *`                | รอบตรวจแจ้งเตือน (รูปแบบ cron)                                                      |
-| `ALERTS_DB_PATH`                         | `server/data/alerts.sqlite`  | ที่เก็บกฎแจ้งเตือน (เมื่อไม่ได้ใช้ MySQL)                                           |
-| `DATABASE_URL`                           | _(ว่าง)_                     | `mysql://user:pass@host:3306/db` ถ้าว่างใช้ไฟล์ SQLite                              |
-| `ANTHROPIC_API_KEY` / `GEMINI_API_KEY`   | _(ว่าง)_                     | key ของ AI ที่ใช้สรุปข่าว (ใส่ค่ายเดียวพอ) ถ้าว่างทั้งคู่จะส่งแค่หัวข้อข่าว + ลิงก์ |
-| `NEWS_AI_PROVIDER`                       | _(อัตโนมัติ)_                | `claude` หรือ `gemini` ว่างไว้ = ใช้ค่ายที่มี key                                   |
-| `NEWS_DISCORD_WEBHOOK_URL`               | _(ว่าง)_                     | ห้อง Discord ของข่าว ถ้าว่างใช้ `DISCORD_WEBHOOK_URL`                               |
-| `NEWS_CRON` / `NEWS_TIMEZONE`            | `0 7 * * *` / `Asia/Bangkok` | เวลาส่งสรุปข่าว                                                                     |
-| `MYSQL_PASSWORD` / `MYSQL_ROOT_PASSWORD` | _(ว่าง)_                     | รหัสผ่าน MySQL — ใช้เฉพาะ Docker (ตัวอักษร/ตัวเลขเท่านั้น)                          |
+| ตัวแปร                                        | ค่าเริ่มต้น                  | คำอธิบาย                                                                                                                          |
+| --------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                        | `4000`                       | พอร์ตของ API server                                                                                                               |
+| `CLIENT_ORIGIN`                               | `http://localhost:5173`      | origin ของหน้าเว็บที่อนุญาตผ่าน CORS                                                                                              |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | _(ว่าง)_                     | Login with Discord ถ้าว่าง ไม่มีใครเข้าสู่ระบบ (และตั้งแจ้งเตือน) ได้ — ดู [docs/discord-bot-setup.md](docs/discord-bot-setup.md) |
+| `DISCORD_BOT_TOKEN`                           | _(ว่าง)_                     | บอทที่ส่ง DM แจ้งเตือนถึงแต่ละคน                                                                                                  |
+| `DISCORD_GUILD_ID` / `DISCORD_INVITE_URL`     | _(ว่าง)_                     | เซิร์ฟเวอร์ที่บอทอยู่ และลิงก์เชิญสำหรับคนที่ยังไม่ได้เข้า                                                                        |
+| `DISCORD_WEBHOOK_URL`                         | _(ว่าง)_                     | ห้องแจ้งเตือนรวม: ใช้แทน DM เมื่อผู้ใช้เลือกไว้ หรือเมื่อไม่มีบอท                                                                 |
+| `ALERT_CHECK_CRON`                            | `*/5 * * * *`                | รอบตรวจแจ้งเตือน (รูปแบบ cron)                                                                                                    |
+| `ALERTS_DB_PATH`                              | `server/data/alerts.sqlite`  | ที่เก็บกฎแจ้งเตือน (เมื่อไม่ได้ใช้ MySQL)                                                                                         |
+| `DATABASE_URL`                                | _(ว่าง)_                     | `mysql://user:pass@host:3306/db` ถ้าว่างใช้ไฟล์ SQLite                                                                            |
+| `ANTHROPIC_API_KEY` / `GEMINI_API_KEY`        | _(ว่าง)_                     | key ของ AI ที่ใช้สรุปข่าว (ใส่ค่ายเดียวพอ) ถ้าว่างทั้งคู่จะส่งแค่หัวข้อข่าว + ลิงก์                                               |
+| `NEWS_AI_PROVIDER`                            | _(อัตโนมัติ)_                | `claude` หรือ `gemini` ว่างไว้ = ใช้ค่ายที่มี key                                                                                 |
+| `NEWS_DISCORD_WEBHOOK_URL`                    | _(ว่าง)_                     | ห้อง Discord ของข่าว ถ้าว่างใช้ `DISCORD_WEBHOOK_URL`                                                                             |
+| `NEWS_CRON` / `NEWS_TIMEZONE`                 | `0 7 * * *` / `Asia/Bangkok` | เวลาส่งสรุปข่าว                                                                                                                   |
+| `MYSQL_PASSWORD` / `MYSQL_ROOT_PASSWORD`      | _(ว่าง)_                     | รหัสผ่าน MySQL — ใช้เฉพาะ Docker (ตัวอักษร/ตัวเลขเท่านั้น)                                                                        |
 
 ## วิธีรัน
 
@@ -140,12 +144,12 @@ docker compose down                   # ปิด (ข้อมูลใน MySQ
 
 ## แจ้งเตือนราคาผ่าน Discord
 
-1. สร้าง webhook ใน Discord แล้วใส่ใน `.env` เป็น `DISCORD_WEBHOOK_URL=...` — ไม่เคยใช้ Discord ดูทีละขั้นได้ที่
-   [`docs/discord-webhook-setup.md`](docs/discord-webhook-setup.md)
-2. รัน `npm run dev` ใหม่ ควรเห็นบรรทัด `[alerts] Discord webhook set, checking on schedule "*/5 * * * *"`
-3. เปิดหน้าหุ้น (เช่น http://localhost:5173/stock/NVDA) เลื่อนลงไปที่การ์ด **แจ้งเตือนราคาผ่าน Discord**
-   แล้วกด **ส่งข้อความทดสอบ** — ต้องมีข้อความเข้าห้อง Discord
-4. เลือกเงื่อนไข ใส่ตัวเลข เลือกช่วงพัก แล้วกด **เพิ่มการแจ้งเตือน**
+1. สร้าง Discord application + บอท แล้วใส่ค่า `DISCORD_*` ใน `.env` — ดูทีละขั้นที่
+   [`docs/discord-bot-setup.md`](docs/discord-bot-setup.md)
+2. รัน `npm run dev` ใหม่ ควรเห็น `[auth] Login with Discord is on` และ `[alerts] DMs via the Discord bot…`
+3. กด **เข้าสู่ระบบ** มุมขวาบน → ยอมรับใน Discord → ระบบพาไปหน้า **บัญชีและการรับแจ้งเตือน** (`/settings`)
+   กด **ส่ง DM ทดสอบ** — ต้องมีข้อความจากบอทเข้า DM
+4. เปิดหน้าหุ้น (เช่น http://localhost:5173/stock/NVDA) เลือกเงื่อนไข ใส่ตัวเลข เลือกช่วงพัก แล้วกด **เพิ่มการแจ้งเตือน**
 
 | เงื่อนไข          | แจ้งเมื่อ                              |
 | ----------------- | -------------------------------------- |
@@ -157,8 +161,12 @@ docker compose down                   # ปิด (ข้อมูลใน MySQ
 - **ช่วงพัก** (1 ชม. / 4 ชม. / 1 วัน) — หลังแจ้งแล้ว กฎเดิมจะไม่แจ้งซ้ำจนกว่าจะพ้นช่วงพัก และราคาต้องเป็นราคาใหม่
   (ช่วงตลาดปิด ราคาเดิมจะไม่ถูกแจ้งซ้ำทุกวัน)
 - แก้ไขเงื่อนไข หรือปิดแล้วเปิดกฎใหม่ = เริ่มนับใหม่ อาจแจ้งทันทีในรอบถัดไปถ้ายังเข้าเงื่อนไข
-- หน้า **แจ้งเตือน** (`/alerts`, ไอคอนกระดิ่งที่ header) รวมกฎทุกตัว พร้อมราคาปัจจุบัน และปุ่ม **ตรวจตอนนี้**
-- กฎเก็บในไฟล์ `server/data/alerts.sqlite` (ไม่ขึ้น git) — ลบไฟล์นี้ = ลบกฎทั้งหมด
+- หน้า **แจ้งเตือน** (`/alerts`, ไอคอนกระดิ่งที่ header) รวมกฎของคุณ พร้อมราคาปัจจุบัน และปุ่ม **ตรวจตอนนี้**
+- แต่ละบัญชีตั้งได้สูงสุด 200 กฎ และเห็นเฉพาะกฎของตัวเอง — ลบบัญชีในหน้า `/settings` = ลบกฎทั้งหมดของบัญชีนั้น
+- DM ส่งไม่ถึง (ปิด DM หรือออกจากเซิร์ฟเวอร์) → header ขึ้นจุดสีส้ม และหน้า `/settings` บอกวิธีแก้
+  ถ้ามี `DISCORD_WEBHOOK_URL` ผู้ใช้เลือกให้ส่งเข้าห้องรวมแทนได้
+- กฎ บัญชี และ session เก็บในไฟล์ `server/data/alerts.sqlite` (ไม่ขึ้น git) — ลบไฟล์นี้ = ลบทั้งหมด
+- กฎที่ตั้งไว้ก่อนมีระบบบัญชี จะถูกยกให้บัญชีแรกที่ login
 - รายละเอียดการทำงานและ API: [`server/src/alerts/README.md`](server/src/alerts/README.md)
 
 > ⚠️ **แจ้งเตือนทำงานเฉพาะตอนที่ server รันอยู่** — ปิดคอมหรือปิด `npm run dev` = ไม่มีการตรวจราคา
@@ -183,7 +191,8 @@ docker compose down                   # ปิด (ข้อมูลใน MySQ
 | `GET /api/stocks?market=TH\|US`             | รายชื่อหุ้นชาริอะห์ (กรองตลาดได้)                                                                                                   |
 | `GET /api/quotes?symbols=A,B,C`             | ราคาล่าสุด สูงสุด 50 ตัวต่อคำขอ — ตัวที่ดึงไม่ได้จะมี `ok: false` และ `error` เฉพาะตัว                                              |
 | `GET /api/history/:symbol?range=&interval=` | ข้อมูลแท่งเทียน `range`: `1mo` `3mo` `6mo` `1y` `2y` `5y` `10y` (ค่าเริ่มต้น `1y`), `interval`: `1d` `1wk` `1mo` (ค่าเริ่มต้น `1d`) |
-| `/api/alerts` ...                           | จัดการกฎแจ้งเตือน, สถานะ, ส่งข้อความทดสอบ — ดู [`server/src/alerts/README.md`](server/src/alerts/README.md)                         |
+| `/api/alerts` ...                           | จัดการกฎแจ้งเตือนของผู้ใช้ที่ login, สถานะ, ตรวจตอนนี้ — ดู [`server/src/alerts/README.md`](server/src/alerts/README.md)            |
+| `/api/auth/discord`, `/api/me` ...          | เข้าสู่ระบบด้วย Discord, ออกจากระบบ, ข้อมูลบัญชี, ส่ง DM ทดสอบ, ลบบัญชี                                                             |
 
 error ทุกกรณีตอบเป็น JSON รูปแบบเดียวกัน:
 
@@ -201,7 +210,7 @@ error ทุกกรณีตอบเป็น JSON รูปแบบเด�
 
 ```
 ├─ docker-compose.yml         MySQL + server + web (nginx)
-├─ docs/                      คู่มือตั้งค่า Discord webhook
+├─ docs/                      คู่มือตั้งค่า Discord (บอท/login และ webhook)
 ├─ shared/
 │  ├─ types.ts                types ที่ใช้ร่วมกัน (Stock, Quote, Candle, AlertRule, ...)
 │  └─ alerts.ts               ตรวจเงื่อนไขแจ้งเตือน (ใช้ทั้ง server และหน้าเว็บ)

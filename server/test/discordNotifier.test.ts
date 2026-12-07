@@ -80,6 +80,7 @@ describe('buildAlertMessage', () => {
     lastTriggeredAt: null,
     lastTriggeredPrice: null,
     lastTriggeredMarketTime: null,
+    userId: null,
   };
   const quote: Quote = {
     symbol: 'ADVANC.BK',

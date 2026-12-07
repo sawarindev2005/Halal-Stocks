@@ -1,12 +1,13 @@
 import { Link } from 'react-router';
 import type { Quote } from '@shared/types';
-import { useAlerts } from '../api/client';
+import { useAlerts, useMe } from '../api/client';
 import { AlertForm } from './AlertForm';
 import { AlertList } from './AlertList';
+import { DeliveryStatus } from './DeliveryStatus';
 import { ErrorState } from './ErrorState';
 import { AlertIcon, BellIcon } from './icons';
+import { LoginPrompt } from './LoginPrompt';
 import { Skeleton } from './Skeleton';
-import { WebhookStatus } from './WebhookStatus';
 
 interface Props {
   symbol: string;
@@ -15,9 +16,11 @@ interface Props {
   inList: boolean;
 }
 
-/** "Price alerts" card on the stock page: the stock's rules, the add form and Discord status. */
+/** "Price alerts" card on the stock page: the user's rules for it, the add form and delivery. */
 export function StockAlerts({ symbol, quote, inList }: Props) {
-  const alerts = useAlerts(symbol);
+  const me = useMe();
+  const user = me.data?.user ?? null;
+  const alerts = useAlerts(symbol, { enabled: user !== null && inList });
 
   return (
     <section
@@ -28,9 +31,11 @@ export function StockAlerts({ symbol, quote, inList }: Props) {
         <h2 id="stock-alerts-title" className="flex items-center gap-2 font-semibold">
           <BellIcon className="text-brand-600 dark:text-brand-400" /> แจ้งเตือนราคาผ่าน Discord
         </h2>
-        <Link to="/alerts" className="text-sm text-brand-700 hover:underline dark:text-brand-400">
-          ดูทั้งหมด
-        </Link>
+        {user && (
+          <Link to="/alerts" className="text-sm text-brand-700 hover:underline dark:text-brand-400">
+            ดูทั้งหมด
+          </Link>
+        )}
       </div>
 
       {!inList ? (
@@ -38,9 +43,13 @@ export function StockAlerts({ symbol, quote, inList }: Props) {
           <AlertIcon className="mt-0.5 shrink-0" />
           ตั้งแจ้งเตือนได้เฉพาะหุ้นที่อยู่ในรายชื่อหุ้นชาริอะห์
         </p>
+      ) : me.isPending ? (
+        <Skeleton className="h-24 w-full" />
+      ) : !user ? (
+        <LoginPrompt compact reason="ตั้งแจ้งเตือนราคา" />
       ) : (
         <>
-          <WebhookStatus />
+          <DeliveryStatus user={user} botConfigured={me.data!.auth.botConfigured} />
 
           {alerts.isPending ? (
             <div className="space-y-2">

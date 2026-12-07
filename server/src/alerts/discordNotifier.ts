@@ -5,6 +5,8 @@ export interface DiscordMessage {
   username?: string;
   content?: string;
   embeds?: DiscordEmbed[];
+  /** Who may be pinged. The notifier blocks every mention unless a message sets this. */
+  allowed_mentions?: { parse?: string[]; users?: string[] };
 }
 
 export interface DiscordEmbed {
@@ -156,6 +158,19 @@ export function buildAlertMessage(
         ],
         timestamp: (quote.marketTime ? new Date(quote.marketTime) : now).toISOString(),
         footer: { text: 'ข้อมูลอาจล่าช้า ~15 นาที · ไม่ใช่คำแนะนำการลงทุน' },
+      },
+    ],
+  };
+}
+
+export function buildDmTestMessage(now: Date = new Date()): DiscordMessage {
+  return {
+    embeds: [
+      {
+        title: '✅ รับข้อความจาก Shariah Stock Watch ได้แล้ว',
+        description: 'ข้อความทดสอบ — การแจ้งเตือนราคาของคุณจะส่งมาเป็นข้อความส่วนตัวแบบนี้',
+        color: COLOR_INFO,
+        timestamp: now.toISOString(),
       },
     ],
   };
