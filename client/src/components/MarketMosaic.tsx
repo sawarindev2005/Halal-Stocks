@@ -16,14 +16,14 @@ function tileStyle(percent: number | null | undefined): CSSProperties {
   } as CSSProperties;
 }
 
+/**
+ * The tile background (tileStyle, above) always mixes toward the light slate-100 base, in both
+ * themes — so text color must track the tile's own saturation, not light/dark mode.
+ */
 function tileTextClass(percent: number | null | undefined): string {
-  if (percent == null || !Number.isFinite(percent)) return 'text-slate-500 dark:text-slate-400';
+  if (percent == null || !Number.isFinite(percent)) return 'text-slate-600';
   if (Math.abs(percent) >= 2.5) return 'text-white';
-  return percent > 0
-    ? 'text-up dark:text-emerald-200'
-    : percent < 0
-      ? 'text-down dark:text-red-200'
-      : 'text-slate-600 dark:text-slate-300';
+  return percent > 0 ? 'text-up' : percent < 0 ? 'text-down' : 'text-slate-600';
 }
 
 const MARKET_LABELS: Record<Market, string> = { TH: 'ตลาดไทย', US: 'ตลาดสหรัฐฯ' };
