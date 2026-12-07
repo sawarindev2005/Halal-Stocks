@@ -9,7 +9,7 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
-      <div className="star-band h-6" aria-hidden="true" />
+      {/* <div className="star-band h-6" aria-hidden="true" /> */}
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
         <Link
           to="/"
