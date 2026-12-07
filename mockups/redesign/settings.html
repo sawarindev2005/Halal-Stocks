@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>บัญชีและการแจ้งเตือน — Shariah Stock Watch (mockup)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chonburi&family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/styles.css" />
+    <script src="assets/mock.js"></script>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="page-head">
+        <div>
+          <h1 class="display">บัญชีและการแจ้งเตือน</h1>
+          <p class="muted">ตั้งค่าว่าแจ้งเตือนราคาจะส่งถึงคุณอย่างไร</p>
+        </div>
+      </section>
+      <div id="root"></div>
+    </main>
+
+    <script>
+      const M = window.Mock;
+      M.renderHeader('settings');
+      M.renderMockBar();
+      const root = document.getElementById('root');
+      const U = M.USER;
+
+      if (!M.isLoggedIn()) {
+        root.innerHTML = `<section class="panel gate">
+          <div><h3>เข้าสู่ระบบเพื่อตั้งค่าการแจ้งเตือน</h3>
+          <p>แจ้งเตือนราคาจะส่งเป็นข้อความส่วนตัวถึงบัญชี Discord ของคุณ</p></div>
+          <a class="btn btn-discord" href="login.html">${M.ICON.discord}เข้าสู่ระบบด้วย Discord</a></section>`;
+      } else {
+        const dm = M.dmState();
+        const welcome = new URLSearchParams(location.search).has('welcome');
+        const activeCount = M.ALERTS.filter((a) => a.active).length;
+
+        const STATUS = {
+          ok: ['ok', M.ICON.check, `พร้อมส่ง DM ถึง @${U.username}`, 'แจ้งเตือนทุกกฎของคุณจะส่งเป็นข้อความส่วนตัว'],
+          dm_closed: ['bad', M.ICON.cross, 'ส่ง DM ไม่ได้ เพราะคุณปิดรับข้อความส่วนตัว', 'เปิดรับข้อความส่วนตัวจากสมาชิกในเซิร์ฟเวอร์ตามขั้นตอนด้านล่าง แล้วกดส่ง DM ทดสอบอีกครั้ง'],
+          not_in_server: ['bad', M.ICON.cross, 'ยังส่ง DM ไม่ได้ ต้องเข้าร่วมเซิร์ฟเวอร์ก่อน', 'บอทส่งข้อความได้เฉพาะคนที่อยู่เซิร์ฟเวอร์เดียวกัน'],
+        }[dm];
+
+        const inServer = dm !== 'not_in_server';
+        const dmOpen = dm === 'ok';
+        const item = (ok, title, sub, extra = '') => `<li class="${ok ? 'yes' : 'no'}">
+            <span class="mark">${ok ? M.ICON.check : M.ICON.cross}</span>
+            <div><b>${title}</b><small>${sub}</small>${extra}</div>
+          </li>`;
+
+        root.innerHTML = `
+          ${welcome ? `<div class="welcome">ยินดีต้อนรับ <b>${U.displayName}</b> เข้าสู่ระบบแล้ว ${dm === 'ok' ? 'ส่ง DM ทดสอบเพื่อดูว่าข้อความถึงคุณ แล้วไปตั้งแจ้งเตือนในหน้าหุ้นได้เลย' : 'เหลืออีกขั้นเดียวก่อนรับแจ้งเตือนได้ ดูรายการด้านล่าง'}</div>` : ''}
+          <div class="settings">
+            <div class="settings-main">
+              <section class="panel set-section" aria-labelledby="dm-title">
+                <h2 id="dm-title">รับแจ้งเตือนทาง DM</h2>
+                <p>บอท Shariah Stock Watch จะส่งข้อความส่วนตัวถึงคุณเมื่อราคาเข้าเงื่อนไข คนอื่นในเซิร์ฟเวอร์ไม่เห็น</p>
+
+                <div class="dm-status ${STATUS[0]}" role="status">
+                  <span class="ico">${STATUS[1]}</span>
+                  <div><b>${STATUS[2]}</b><span>${STATUS[3]}</span></div>
+                </div>
+
+                <ul class="checklist">
+                  ${item(true, 'เข้าสู่ระบบด้วย Discord', `@${U.username}`)}
+                  ${item(
+                    inServer,
+                    'อยู่ในเซิร์ฟเวอร์เดียวกับบอท',
+                    inServer ? 'อยู่ในเซิร์ฟเวอร์ของกลุ่มแล้ว' : 'ยังไม่ได้อยู่ในเซิร์ฟเวอร์ของกลุ่ม',
+                    inServer ? '' : `<div class="set-actions" style="margin-top:10px"><a class="btn btn-discord btn-sm" href="#">${M.ICON.discord}เข้าร่วมเซิร์ฟเวอร์</a></div>`,
+                  )}
+                  ${item(
+                    dmOpen,
+                    'เปิดรับข้อความส่วนตัวจากสมาชิกในเซิร์ฟเวอร์',
+                    dmOpen ? 'ทดสอบสำเร็จล่าสุดเมื่อ 4 ธ.ค. 14:10 น.' : inServer ? 'ทดสอบล่าสุดเมื่อ 4 ธ.ค. 14:10 น. ส่งไม่สำเร็จ' : 'ตรวจได้หลังเข้าร่วมเซิร์ฟเวอร์',
+                    dm === 'dm_closed'
+                      ? `<details class="howto" open><summary>วิธีเปิดรับข้อความส่วนตัว</summary><ol>
+                          <li>ใน Discord คลิกชื่อเซิร์ฟเวอร์ของกลุ่มที่มุมซ้ายบน</li>
+                          <li>เลือก "การตั้งค่าความเป็นส่วนตัว"</li>
+                          <li>เปิด "ข้อความส่วนตัว" แล้วกลับมากดส่ง DM ทดสอบ</li></ol></details>`
+                      : '',
+                  )}
+                </ul>
+
+                <div class="set-actions">
+                  <button class="btn ${dm === 'ok' ? 'btn-quiet' : 'btn-primary'}" type="button" id="test" ${inServer ? '' : 'disabled style="opacity:.5;cursor:not-allowed"'}>${M.ICON.send}ส่ง DM ทดสอบ</button>
+                  <span class="faint" id="test-result"></span>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <b>ถ้าส่ง DM ไม่ได้ ให้ส่งเข้าช่อง <span class="channel"># แจ้งเตือนหุ้น</span> แทน</b>
+                    <small>สมาชิกคนอื่นในเซิร์ฟเวอร์จะเห็นข้อความนี้ และจะมีชื่อคุณกำกับ ถ้าปิดไว้ แจ้งเตือนที่ส่งไม่ได้จะแสดงเฉพาะในหน้าเว็บ</small>
+                  </div>
+                  <button class="switch" type="button" role="switch" aria-checked="false" id="fallback" aria-label="ส่งเข้าช่องรวมเมื่อส่ง DM ไม่ได้"></button>
+                </div>
+              </section>
+
+              <section class="panel set-section" aria-labelledby="news-title">
+                <h2 id="news-title">สรุปข่าวประจำวัน</h2>
+                <p>ส่งเข้าช่อง <span class="channel"># สรุปข่าว</span> ของเซิร์ฟเวอร์ทุกวันเวลา 07:00 น. ทุกคนเห็นข่าวชุดเดียวกัน ไม่ต้องตั้งค่า</p>
+              </section>
+
+              <section class="panel set-section" aria-labelledby="acct-title">
+                <h2 id="acct-title">บัญชี</h2>
+                <div class="account-row">
+                  <span class="avatar avatar-lg">${U.initials}</span>
+                  <div><b>${U.displayName}</b><span>@${U.username} ใช้งานตั้งแต่ ${M.fmtDate(U.joined)}</span></div>
+                </div>
+                <div class="set-actions">
+                  <button class="btn btn-quiet" type="button" id="logout2">ออกจากระบบ</button>
+                </div>
+                <div class="danger-row">
+                  <span>ลบบัญชีพร้อมการแจ้งเตือนทั้งหมด ${activeCount} กฎ กู้คืนไม่ได้</span>
+                  <button class="btn btn-danger" type="button" id="delete">ลบบัญชี</button>
+                </div>
+              </section>
+            </div>
+
+            <aside class="panel dm-preview" aria-labelledby="preview-title">
+              <h2 id="preview-title">ตัวอย่างข้อความที่จะได้รับ</h2>
+              <p>ข้อความส่วนตัวจากบอทเมื่อกฎเข้าเงื่อนไข</p>
+              <div class="chat">
+                <div class="chat-msg">
+                  <span class="chat-avatar">${M.ICON.star}</span>
+                  <div>
+                    <div class="chat-who"><b>Shariah Stock Watch</b><span class="chat-tag">BOT</span><span>วันนี้ 14:35</span></div>
+                    <div class="embed" style="--c:#3cbf86">
+                      <a href="stock.html?s=NVDA">📈 NVDA ราคาสูงกว่า 190.00</a>
+                      <div class="desc">NVIDIA Corporation</div>
+                      <div class="fields num">
+                        <div><b>ราคาล่าสุด</b>190.42 USD</div>
+                        <div><b>เปลี่ยนแปลงวันนี้</b>+4.02 (+2.16%)</div>
+                      </div>
+                      <div class="foot">ข้อมูลอาจล่าช้า ~15 นาที ไม่ใช่คำแนะนำการลงทุน</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="chat-msg">
+                  <span class="chat-avatar">${M.ICON.star}</span>
+                  <div>
+                    <div class="chat-who"><b>Shariah Stock Watch</b><span class="chat-tag">BOT</span><span>วันนี้ 16:20</span></div>
+                    <div class="embed" style="--c:#ef6c62">
+                      <a href="stock.html?s=TSLA">📉 TSLA วันนี้ลงเกิน 5.00%</a>
+                      <div class="desc">Tesla Inc.</div>
+                      <div class="fields num">
+                        <div><b>ราคาล่าสุด</b>389.10 USD</div>
+                        <div><b>เปลี่ยนแปลงวันนี้</b>−21.30 (−5.19%)</div>
+                      </div>
+                      <div class="foot">ข้อมูลอาจล่าช้า ~15 นาที ไม่ใช่คำแนะนำการลงทุน</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>`;
+
+        document.getElementById('test').addEventListener('click', () => {
+          const out = document.getElementById('test-result');
+          if (dm === 'ok') {
+            out.textContent = 'ส่งแล้ว ตรวจดูใน DM ของคุณ';
+            M.toast('ส่ง DM ทดสอบแล้ว');
+          } else {
+            out.textContent = 'ส่งไม่สำเร็จ Discord ไม่อนุญาตให้ส่งข้อความถึงคุณ';
+            M.toast('ส่ง DM ไม่สำเร็จ');
+          }
+        });
+        const fb = document.getElementById('fallback');
+        fb.addEventListener('click', () => {
+          const on = fb.getAttribute('aria-checked') !== 'true';
+          fb.setAttribute('aria-checked', String(on));
+          M.toast(on ? 'จะส่งเข้าช่องรวมเมื่อส่ง DM ไม่ได้' : 'ปิดการส่งเข้าช่องรวมแล้ว');
+        });
+        document.getElementById('logout2').addEventListener('click', () => {
+          M.setLoggedIn(false);
+          location.href = 'index.html';
+        });
+        document.getElementById('delete').addEventListener('click', () =>
+          M.toast('ของจริงจะขอให้ยืนยันอีกครั้งก่อนลบ'),
+        );
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>รายละเอียดหุ้น — Shariah Stock Watch (mockup)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chonburi&family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/styles.css" />
+    <script src="assets/mock.js"></script>
+  </head>
+  <body>
+    <main class="wrap">
+      <a class="back" href="index.html" id="back">กลับไปรายการหุ้น</a>
+
+      <section class="stock-head">
+        <div>
+          <h1 class="display" id="sym"></h1>
+          <div class="stock-meta" id="meta"></div>
+        </div>
+        <div class="price-block">
+          <div class="price-big num" id="price"></div>
+          <div class="price-change num" id="change"></div>
+          <div class="price-time">ราคาเมื่อ 4 ธ.ค. 69 14:32 น. ล่าช้าประมาณ 15 นาที</div>
+        </div>
+      </section>
+
+      <div class="stock-body">
+        <section class="panel chart-panel" aria-label="กราฟราคา">
+          <div class="chart-controls">
+            <div class="seg" role="radiogroup" aria-label="ช่วงเวลา" id="ranges"></div>
+            <div class="ma-toggles" id="mas" aria-label="เส้นค่าเฉลี่ย"></div>
+          </div>
+          <div class="ohlc num" id="ohlc" aria-live="polite"></div>
+          <div class="chart-box" id="chart"></div>
+          <p class="chart-foot" id="chart-foot"></p>
+        </section>
+
+        <aside class="panel facts" id="facts"></aside>
+      </div>
+
+      <section class="alerts-block" aria-labelledby="alerts-title">
+        <header>
+          <h2 class="display" id="alerts-title">แจ้งเตือนราคา</h2>
+          <a href="alerts.html">ดูการแจ้งเตือนทั้งหมด</a>
+        </header>
+        <div class="alerts-grid">
+          <form class="panel alert-form" id="form">
+            <h3>ตั้งแจ้งเตือนใหม่ ส่งถึงคุณทาง DM</h3>
+            <div>
+              <span class="form-label">แจ้งเมื่อ</span>
+              <div class="cond-grid" role="radiogroup" aria-label="เงื่อนไข" id="conds"></div>
+            </div>
+            <label>
+              <span class="form-label" id="thr-label">ราคา</span>
+              <div class="input-unit">
+                <input class="field num" id="thr" type="number" step="0.01" inputmode="decimal" />
+                <span id="unit"></span>
+              </div>
+            </label>
+            <div>
+              <span class="form-label">หลังแจ้งแล้ว พักไม่แจ้งซ้ำ</span>
+              <div class="seg" role="radiogroup" aria-label="ช่วงพัก" id="cooldown"></div>
+            </div>
+            <p class="preview" id="preview"></p>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">เพิ่มการแจ้งเตือน</button>
+              <button class="btn btn-quiet" type="button" id="test">
+                <span id="send-icon"></span>ส่ง DM ทดสอบ
+              </button>
+            </div>
+          </form>
+
+          <div class="panel rules" id="rules"></div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const M = window.Mock;
+      M.renderHeader('watch');
+      const back = document.getElementById('back');
+      back.insertAdjacentHTML('afterbegin', M.ICON.back);
+      document.getElementById('send-icon').outerHTML = M.ICON.send;
+
+      const symbol = (new URLSearchParams(location.search).get('s') || 'NVDA').toUpperCase();
+      const stock = M.BY[symbol] || M.BY.NVDA;
+      const q = M.quote(stock.symbol);
+      const cur = q.currency;
+      document.title = `${stock.symbol} — Shariah Stock Watch (mockup)`;
+
+      // ---------- head ----------
+      document.getElementById('sym').textContent = stock.symbol;
+      const sample = /sample/i.test(stock.screenedBy);
+      document.getElementById('meta').innerHTML = `
+        <span class="name">${stock.name}</span>
+        <span class="chip">${stock.market === 'TH' ? 'SET' : 'US'}</span>
+        <span class="chip">${stock.sector}</span>
+        <span class="shariah-mark" title="คัดกรองโดย ${stock.screenedBy}">${M.ICON.starLine}อยู่ในรายชื่อชาริอะห์</span>`;
+      document.getElementById('price').innerHTML = `${M.fmtPrice(q.price)}<small>${cur}</small>`;
+      const d = M.dirClass(q.change);
+      const ch = document.getElementById('change');
+      ch.className = `price-change num ${d}`;
+      ch.textContent = `${M.fmtChange(q.change)} (${M.fmtPct(q.changePercent)}) วันนี้`;
+
+      // ---------- chart ----------
+      const RANGES = {
+        '1M': { n: 22, weekly: false },
+        '3M': { n: 66, weekly: false },
+        '6M': { n: 130, weekly: false },
+        '1Y': { n: 252, weekly: false },
+        '5Y': { n: 260, weekly: true },
+      };
+      const MAS = [
+        [20, 'var(--ma20)'],
+        [50, 'var(--ma50)'],
+        [100, 'var(--ma100)'],
+        [200, 'var(--ma200)'],
+      ];
+      const state = { range: '6M', mas: new Set([20, 50]) };
+      const daily = M.history(stock.symbol, 460, false);
+      const weekly = M.history(stock.symbol, 460, true);
+
+      document.getElementById('ranges').innerHTML = Object.keys(RANGES)
+        .map((r) => `<button type="button" role="radio" data-r="${r}">${r}</button>`)
+        .join('');
+      document.getElementById('mas').innerHTML = MAS.map(
+        ([p, c]) =>
+          `<button type="button" data-p="${p}" style="--c:${c}"><i></i>MA${p} <span class="num" data-ma-val="${p}"></span></button>`,
+      ).join('');
+
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const el = (tag, attrs, parent) => {
+        const n = document.createElementNS(svgNS, tag);
+        for (const k in attrs) n.setAttribute(k, attrs[k]);
+        parent && parent.append(n);
+        return n;
+      };
+
+      function fmtAxisDate(t, long) {
+        return new Date(t * 1000).toLocaleDateString('th-TH', long ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' });
+      }
+
+      function legend(c) {
+        const dd = M.dirClass(c.close - c.open);
+        document.getElementById('ohlc').innerHTML = `
+          <span>${new Date(c.time * 1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })}</span>
+          <span>เปิด <b>${M.fmtPrice(c.open)}</b></span>
+          <span>สูง <b>${M.fmtPrice(c.high)}</b></span>
+          <span>ต่ำ <b>${M.fmtPrice(c.low)}</b></span>
+          <span>ปิด <b class="${dd}">${M.fmtPrice(c.close)}</b></span>
+          <span>ปริมาณ <b>${M.fmtVol(c.volume)}</b></span>`;
+      }
+
+      function draw() {
+        const cfg = RANGES[state.range];
+        const all = cfg.weekly ? weekly : daily;
+        const start = all.length - cfg.n;
+        const vis = all.slice(start);
+        const maSeries = MAS.filter(([p]) => state.mas.has(p)).map(([p, c]) => ({
+          p,
+          c,
+          v: M.sma(all, p).slice(start),
+        }));
+        // latest MA values on the toggles
+        MAS.forEach(([p]) => {
+          const v = M.sma(all, p).at(-1);
+          document.querySelector(`[data-ma-val="${p}"]`).textContent = v ? M.fmtPrice(v) : '';
+        });
+
+        const box = document.getElementById('chart');
+        box.innerHTML = '';
+        const W = box.clientWidth;
+        const H = box.clientHeight;
+        const padR = 62;
+        const padB = 24;
+        const plotW = W - padR;
+        const volH = (H - padB) * 0.16;
+        const priceH = H - padB - volH - 10;
+
+        let lo = Math.min(...vis.map((c) => c.low));
+        let hi = Math.max(...vis.map((c) => c.high));
+        maSeries.forEach((s) => s.v.forEach((x) => x != null && ((lo = Math.min(lo, x)), (hi = Math.max(hi, x)))));
+        const pad = (hi - lo) * 0.06;
+        lo -= pad;
+        hi += pad;
+        const padT = 10;
+        const y = (v) => padT + ((hi - v) / (hi - lo)) * (priceH - padT);
+        const step = plotW / vis.length;
+        const x = (i) => i * step + step / 2;
+        const bw = Math.max(1, Math.min(10, step * 0.62));
+        const vMax = Math.max(...vis.map((c) => c.volume));
+
+        const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `กราฟแท่งเทียน ${stock.symbol} ช่วง ${state.range}` }, box);
+
+        // grid + price axis
+        const ticks = 5;
+        for (let i = 0; i <= ticks; i++) {
+          const v = lo + ((hi - lo) * i) / ticks;
+          const yy = y(v);
+          el('line', { x1: 0, x2: plotW, y1: yy, y2: yy, class: 'c-grid' }, svg);
+          const t = el('text', { x: plotW + 8, y: yy + 4, class: 'c-axis num' }, svg);
+          t.textContent = M.fmtPrice(v);
+        }
+        // date axis
+        const labels = Math.max(2, Math.floor(plotW / 110));
+        for (let i = 0; i < labels; i++) {
+          const idx = Math.round(((vis.length - 1) * (i + 0.5)) / labels);
+          const t = el('text', { x: x(idx), y: H - 6, class: 'c-axis', 'text-anchor': 'middle' }, svg);
+          t.textContent = fmtAxisDate(vis[idx].time, cfg.weekly || cfg.n > 140);
+        }
+
+        // volume
+        vis.forEach((c, i) => {
+          const h = (c.volume / vMax) * volH;
+          el('rect', { x: x(i) - bw / 2, y: H - padB - h, width: bw, height: h, class: c.close >= c.open ? 'c-vol-up' : 'c-vol-down' }, svg);
+        });
+
+        // candles
+        vis.forEach((c, i) => {
+          const cls = c.close >= c.open ? 'c-up' : 'c-down';
+          el('line', { x1: x(i), x2: x(i), y1: y(c.high), y2: y(c.low), class: cls, 'stroke-width': 1 }, svg);
+          const top = y(Math.max(c.open, c.close));
+          el('rect', { x: x(i) - bw / 2, y: top, width: bw, height: Math.max(1, y(Math.min(c.open, c.close)) - top), class: cls, 'stroke-width': 0 }, svg);
+        });
+
+        // moving averages
+        maSeries.forEach((s) => {
+          const pts = s.v.map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`)).filter(Boolean);
+          if (pts.length > 1) el('polyline', { points: pts.join(' '), fill: 'none', stroke: s.c, 'stroke-width': 1.6 }, svg);
+        });
+
+        // last price tag
+        const last = vis.at(-1);
+        const ly = y(last.close);
+        el('line', { x1: 0, x2: plotW, y1: ly, y2: ly, stroke: 'var(--plum)', 'stroke-dasharray': '2 3', 'stroke-width': 1 }, svg);
+        el('rect', { x: plotW + 2, y: ly - 10, width: padR - 4, height: 20, rx: 4, class: 'c-tag' }, svg);
+        const lt = el('text', { x: plotW + 8, y: ly + 4, class: 'c-tag-text num' }, svg);
+        lt.textContent = M.fmtPrice(last.close);
+
+        // crosshair
+        const vline = el('line', { y1: 0, y2: H - padB, class: 'c-cross', visibility: 'hidden' }, svg);
+        const hit = el('rect', { x: 0, y: 0, width: plotW, height: H - padB, fill: 'transparent' }, svg);
+        hit.addEventListener('pointermove', (e) => {
+          const r = svg.getBoundingClientRect();
+          const i = Math.max(0, Math.min(vis.length - 1, Math.floor(((e.clientX - r.left) * (W / r.width)) / step)));
+          vline.setAttribute('x1', x(i));
+          vline.setAttribute('x2', x(i));
+          vline.setAttribute('visibility', 'visible');
+          legend(vis[i]);
+        });
+        hit.addEventListener('pointerleave', () => {
+          vline.setAttribute('visibility', 'hidden');
+          legend(last);
+        });
+        legend(last);
+
+        document.getElementById('chart-foot').textContent = cfg.weekly
+          ? 'ช่วง 5 ปีแสดงเป็นแท่งรายสัปดาห์ เส้น MA จึงนับเป็นสัปดาห์'
+          : '';
+
+        document.querySelectorAll('#ranges button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.r === state.range)));
+        document.querySelectorAll('#mas button').forEach((b) => b.setAttribute('aria-pressed', String(state.mas.has(+b.dataset.p))));
+        renderFacts(vis);
+      }
+
+      document.getElementById('ranges').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        state.range = b.dataset.r;
+        draw();
+      });
+      document.getElementById('mas').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        const p = +b.dataset.p;
+        state.mas.has(p) ? state.mas.delete(p) : state.mas.add(p);
+        draw();
+      });
+      let rt;
+      addEventListener('resize', () => {
+        clearTimeout(rt);
+        rt = setTimeout(draw, 80);
+      });
+
+      // ---------- facts ----------
+      function renderFacts(vis) {
+        const hi = Math.max(...vis.map((c) => c.high));
+        const lo = Math.min(...vis.map((c) => c.low));
+        const chg = ((vis.at(-1).close - vis[0].close) / vis[0].close) * 100;
+        const year = daily.slice(-252);
+        const h52 = Math.max(...year.map((c) => c.high));
+        const l52 = Math.min(...year.map((c) => c.low));
+        const pos = ((q.price - l52) / (h52 - l52)) * 100;
+        document.getElementById('facts').innerHTML = `
+          <section>
+            <h2>ช่วง ${state.range}</h2>
+            <dl class="num">
+              <dt>สูงสุด</dt><dd>${M.fmtPrice(hi)}</dd>
+              <dt>ต่ำสุด</dt><dd>${M.fmtPrice(lo)}</dd>
+              <dt>เปลี่ยนแปลง</dt><dd class="${M.dirClass(chg)}">${M.fmtPct(chg)}</dd>
+            </dl>
+          </section>
+          <section>
+            <h2>52 สัปดาห์</h2>
+            <div class="range52" aria-label="ราคาปัจจุบันอยู่ที่ ${pos.toFixed(0)}% ของช่วง 52 สัปดาห์">
+              <div class="range52-track"><i style="left:${pos}%"></i></div>
+              <div class="range52-ends num"><span>${M.fmtPrice(l52)}</span><span>${M.fmtPrice(h52)}</span></div>
+            </div>
+            <dl class="num" style="margin-top:10px">
+              <dt>ปิดก่อนหน้า</dt><dd>${M.fmtPrice(q.previousClose)}</dd>
+              <dt>ปริมาณวันนี้</dt><dd>${M.fmtVol(q.volume)}</dd>
+            </dl>
+          </section>
+          <section>
+            <h2>${M.ICON.starLine}การคัดกรองชาริอะห์</h2>
+            <p class="source">${stock.screenedBy}</p>
+            <dl style="margin-top:8px"><dt>ยืนยันล่าสุด</dt><dd class="num">${M.fmtDate(stock.updatedAt)}</dd></dl>
+            ${
+              sample
+                ? `<p class="note" style="margin-top:12px">${M.ICON.warn}<span>ข้อมูลตัวอย่าง ไม่ใช่ผลคัดกรองจริง</span></p>`
+                : '<p class="fine">แสดงตามรายชื่อที่นำเข้า ระบบไม่ได้คำนวณสถานะเอง ควรตรวจกับแหล่งที่เชื่อถือได้</p>'
+            }
+          </section>`;
+      }
+
+      // ---------- alert form ----------
+      const CONDS = [
+        ['price_above', 'ราคาสูงกว่า', 'ราคาล่าสุดเกินค่าที่ตั้ง'],
+        ['price_below', 'ราคาต่ำกว่า', 'ราคาล่าสุดต่ำกว่าค่าที่ตั้ง'],
+        ['change_up', 'วันนี้ขึ้นเกิน', '% เทียบราคาปิดเมื่อวาน'],
+        ['change_down', 'วันนี้ลงเกิน', '% เทียบราคาปิดเมื่อวาน'],
+      ];
+      const form = { cond: 'price_above', thr: Math.ceil(q.price * 1.05), cooldown: 1440 };
+      const thrInput = document.getElementById('thr');
+      thrInput.value = form.thr;
+
+      document.getElementById('conds').innerHTML = CONDS.map(
+        ([v, t, s]) => `<button type="button" class="cond" role="radio" data-c="${v}"><b>${t}</b><span>${s}</span></button>`,
+      ).join('');
+      document.getElementById('cooldown').innerHTML = M.COOLDOWNS.map(
+        ([m, l]) => `<button type="button" role="radio" data-m="${m}">${l}</button>`,
+      ).join('');
+
+      function paintForm() {
+        document.querySelectorAll('#conds .cond').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.c === form.cond)));
+        document.querySelectorAll('#cooldown button').forEach((b) => b.setAttribute('aria-checked', String(+b.dataset.m === form.cooldown)));
+        const isPrice = form.cond.startsWith('price');
+        document.getElementById('unit').textContent = isPrice ? cur : '%';
+        document.getElementById('thr-label').textContent = isPrice ? 'ราคา' : 'เปอร์เซ็นต์';
+        const thr = parseFloat(thrInput.value);
+        const pv = document.getElementById('preview');
+        if (!(thr > 0)) {
+          pv.innerHTML = 'ใส่ตัวเลขที่มากกว่า 0';
+          return;
+        }
+        const cd = M.COOLDOWNS.find(([m]) => m === form.cooldown)[1];
+        pv.innerHTML = `จะส่ง DM ถึงคุณเมื่อ <strong>${stock.symbol} ${M.conditionText(form.cond, thr, cur)}</strong> แล้วพัก ${cd} ก่อนแจ้งซ้ำ
+          ${M.isMet(form.cond, thr, q) ? '<span class="met">ตอนนี้เข้าเงื่อนไขแล้ว จะแจ้งทันทีในรอบตรวจถัดไป</span>' : ''}`;
+      }
+
+      document.getElementById('conds').addEventListener('click', (e) => {
+        const b = e.target.closest('.cond');
+        if (!b || b.dataset.c === form.cond) return;
+        const wasPrice = form.cond.startsWith('price');
+        form.cond = b.dataset.c;
+        const isPrice = form.cond.startsWith('price');
+        if (wasPrice !== isPrice) {
+          thrInput.value = isPrice ? Math.ceil(q.price * 1.05) : 3;
+          thrInput.step = isPrice ? '0.01' : '0.1';
+        }
+        paintForm();
+      });
+      document.getElementById('cooldown').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        form.cooldown = +b.dataset.m;
+        paintForm();
+      });
+      thrInput.addEventListener('input', paintForm);
+      document.getElementById('test').addEventListener('click', () =>
+        M.toast(M.dmState() === 'ok' ? 'ส่ง DM ทดสอบแล้ว' : 'ส่ง DM ไม่สำเร็จ ดูวิธีแก้ที่หน้าบัญชี'),
+      );
+
+      // ---------- rules ----------
+      let rules = M.ALERTS.filter((a) => a.symbol === stock.symbol).map((a) => ({ ...a }));
+      let nextId = 100;
+
+      function renderRules() {
+        const box = document.getElementById('rules');
+        if (!rules.length) {
+          box.innerHTML = `<p class="rules-empty">ยังไม่มีการแจ้งเตือนสำหรับ ${stock.symbol} ตั้งได้จากฟอร์มด้านซ้าย</p>`;
+          return;
+        }
+        box.innerHTML = rules
+          .map((a) => {
+            const dist = M.distance(a.condition, a.threshold, q);
+            const cd = M.COOLDOWNS.find(([m]) => m === a.cooldown)?.[1] ?? `${a.cooldown} นาที`;
+            return `<div class="rule" data-active="${a.active}" data-id="${a.id}">
+              <div class="rule-main">
+                <div class="rule-title">${M.conditionText(a.condition, a.threshold, cur)}</div>
+                <div class="rule-sub">พัก ${cd}${a.last ? ` แจ้งล่าสุด ${M.fmtDateTime(a.last)}` : ' ยังไม่เคยแจ้ง'}</div>
+                ${a.active ? `<div class="rule-gauge ${dist.met ? 'met' : ''}"><span class="track"><i style="width:${dist.progress * 100}%"></i></span><span class="num">${dist.text}</span></div>` : '<div class="rule-gauge"><span>ปิดอยู่ ไม่ตรวจราคา</span></div>'}
+              </div>
+              <button class="switch" type="button" role="switch" aria-checked="${a.active}" aria-label="เปิด/ปิดการแจ้งเตือนนี้"></button>
+              <button class="del" type="button" aria-label="ลบการแจ้งเตือนนี้">${M.ICON.trash}</button>
+            </div>`;
+          })
+          .join('');
+      }
+
+      document.getElementById('rules').addEventListener('click', (e) => {
+        const row = e.target.closest('.rule');
+        if (!row) return;
+        const id = +row.dataset.id;
+        if (e.target.closest('.switch')) {
+          const r = rules.find((x) => x.id === id);
+          r.active = !r.active;
+          renderRules();
+          M.toast(r.active ? 'เปิดการแจ้งเตือนแล้ว เริ่มนับใหม่' : 'ปิดการแจ้งเตือนแล้ว');
+        } else if (e.target.closest('.del')) {
+          rules = rules.filter((x) => x.id !== id);
+          renderRules();
+          M.toast('ลบการแจ้งเตือนแล้ว');
+        }
+      });
+
+      document.getElementById('form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const thr = parseFloat(thrInput.value);
+        if (!(thr > 0)) return;
+        rules.unshift({ id: nextId++, symbol: stock.symbol, condition: form.cond, threshold: thr, cooldown: form.cooldown, active: true, last: null });
+        renderRules();
+        M.toast('เพิ่มการแจ้งเตือนแล้ว');
+      });
+
+      paintForm();
+      renderRules();
+      draw();
+      M.renderMockBar();
+
+      // ---------- auth states ----------
+      const grid = document.querySelector('.alerts-grid');
+      if (!M.isLoggedIn()) {
+        document.querySelector('.alerts-block > header a').hidden = true;
+        grid.outerHTML = `<div class="panel gate">
+          <div><h3>เข้าสู่ระบบเพื่อตั้งแจ้งเตือน ${stock.symbol}</h3>
+          <p>เมื่อราคาเข้าเงื่อนไขที่คุณตั้ง บอทจะส่งข้อความส่วนตัวถึงคุณใน Discord คนอื่นไม่เห็นการแจ้งเตือนของคุณ</p></div>
+          <a class="btn btn-discord" href="login.html">${M.ICON.discord}เข้าสู่ระบบด้วย Discord</a></div>`;
+      } else if (M.dmState() !== 'ok') {
+        grid.insertAdjacentHTML(
+          'beforebegin',
+          `<p class="note dm-warn">${M.ICON.warn}<span>ตอนนี้ส่ง DM ถึงคุณไม่ได้ กฎยังทำงานอยู่แต่ข้อความจะไม่ถึงคุณ <a href="settings.html">แก้ไขที่หน้าบัญชี</a></span></p>`,
+        );
+      }
+      document.addEventListener('themechange', draw);
+    </script>
+  </body>
+</html>

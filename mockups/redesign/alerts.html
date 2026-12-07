@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>แจ้งเตือน — Shariah Stock Watch (mockup)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chonburi&family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/styles.css" />
+    <script src="assets/mock.js"></script>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="page-head">
+        <div>
+          <h1 class="display">การแจ้งเตือนราคา</h1>
+          <p class="muted">
+            ระบบตรวจราคาทุก 5 นาที และส่งข้อความส่วนตัวถึงคุณใน Discord เมื่อเข้าเงื่อนไข
+            ตั้งแจ้งเตือนใหม่ได้จากหน้าของหุ้นแต่ละตัว
+          </p>
+        </div>
+      </section>
+
+      <section class="panel status-strip" aria-label="สถานะระบบแจ้งเตือน">
+        <div>
+          <div class="k">ส่งถึง</div>
+          <div class="v" id="dm-cell"></div>
+        </div>
+        <div>
+          <div class="k">รอบตรวจถัดไป</div>
+          <div class="v num">14:35 น. <span class="faint" style="font-weight: 400">ตรวจทุก 5 นาที</span></div>
+        </div>
+        <div>
+          <div class="k">ตรวจล่าสุด</div>
+          <div class="v num" id="last-check">
+            14:30 น. <span class="faint" style="font-weight: 400">ตรวจ 6 กฎ แจ้ง 1 ครั้ง</span>
+          </div>
+        </div>
+        <div>
+          <button class="btn btn-quiet" type="button" id="test">
+            <span id="send-icon"></span>ส่ง DM ทดสอบ
+          </button>
+          <button class="btn btn-primary" type="button" id="check">
+            <span id="refresh-icon"></span>ตรวจตอนนี้
+          </button>
+        </div>
+      </section>
+
+      <div class="tabs-row">
+        <h2 class="display">กฎทั้งหมด</h2>
+        <div class="seg" role="radiogroup" aria-label="แสดง" id="filter">
+          <button type="button" role="radio" data-f="all">ทั้งหมด</button>
+          <button type="button" role="radio" data-f="on">เปิดอยู่</button>
+          <button type="button" role="radio" data-f="off">ปิดอยู่</button>
+        </div>
+      </div>
+
+      <div class="groups" id="groups"></div>
+    </main>
+
+    <script>
+      const M = window.Mock;
+      M.renderHeader('alerts');
+      document.getElementById('send-icon').outerHTML = M.ICON.send;
+      document.getElementById('refresh-icon').outerHTML = M.ICON.refresh;
+
+      let rules = M.ALERTS.map((a) => ({ ...a }));
+      let filter = 'all';
+
+      function render() {
+        document
+          .querySelectorAll('#filter button')
+          .forEach((b) => b.setAttribute('aria-checked', String(b.dataset.f === filter)));
+        const shown = rules.filter((r) => filter === 'all' || (filter === 'on' ? r.active : !r.active));
+        const box = document.getElementById('groups');
+        if (!shown.length) {
+          box.innerHTML = `<div class="panel rules-empty">${
+            filter === 'off' ? 'ไม่มีกฎที่ปิดอยู่' : 'ยังไม่มีการแจ้งเตือน เปิดหน้าหุ้นที่สนใจแล้วตั้งได้ที่ส่วนแจ้งเตือนราคา'
+          }</div>`;
+          return;
+        }
+        const bySym = {};
+        shown.forEach((r) => (bySym[r.symbol] ||= []).push(r));
+        box.innerHTML = Object.entries(bySym)
+          .map(([sym, list]) => {
+            const s = M.BY[sym];
+            const q = M.quote(sym);
+            const d = M.dirClass(q.changePercent);
+            return `<section class="panel group" aria-label="${sym}">
+              <header>
+                <a href="stock.html?s=${encodeURIComponent(sym)}">${sym}</a>
+                <span class="gname">${s.name}</span>
+                <span class="gprice num">${M.fmtPrice(q.price)} <span class="faint" style="font-weight:400">${q.currency}</span></span>
+                <span class="pill num ${d}">${M.fmtPct(q.changePercent)}</span>
+              </header>
+              ${list
+                .map((a) => {
+                  const dist = M.distance(a.condition, a.threshold, q);
+                  const cd = M.COOLDOWNS.find(([m]) => m === a.cooldown)?.[1];
+                  return `<div class="rule" data-active="${a.active}" data-id="${a.id}">
+                    <div class="rule-main">
+                      <div class="rule-title">${M.conditionText(a.condition, a.threshold, q.currency)}</div>
+                      <div class="rule-sub">พัก ${cd}${a.last ? ` แจ้งล่าสุด ${M.fmtDateTime(a.last)}` : ' ยังไม่เคยแจ้ง'}</div>
+                      ${
+                        a.active
+                          ? `<div class="rule-gauge ${dist.met ? 'met' : ''}"><span class="track"><i style="width:${dist.progress * 100}%"></i></span><span class="num">${dist.text}</span></div>`
+                          : '<div class="rule-gauge"><span>ปิดอยู่ ไม่ตรวจราคา</span></div>'
+                      }
+                    </div>
+                    <button class="switch" type="button" role="switch" aria-checked="${a.active}" aria-label="เปิด/ปิดการแจ้งเตือน ${sym}"></button>
+                    <button class="del" type="button" aria-label="ลบการแจ้งเตือน ${sym}">${M.ICON.trash}</button>
+                  </div>`;
+                })
+                .join('')}
+            </section>`;
+          })
+          .join('');
+      }
+
+      document.getElementById('groups').addEventListener('click', (e) => {
+        const row = e.target.closest('.rule');
+        if (!row) return;
+        const id = +row.dataset.id;
+        if (e.target.closest('.switch')) {
+          const r = rules.find((x) => x.id === id);
+          r.active = !r.active;
+          M.toast(r.active ? 'เปิดการแจ้งเตือนแล้ว เริ่มนับใหม่' : 'ปิดการแจ้งเตือนแล้ว');
+          render();
+        } else if (e.target.closest('.del')) {
+          rules = rules.filter((x) => x.id !== id);
+          M.toast('ลบการแจ้งเตือนแล้ว');
+          render();
+        }
+      });
+      document.getElementById('filter').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        filter = b.dataset.f;
+        render();
+      });
+      document.getElementById('test').addEventListener('click', () =>
+        M.toast(M.dmState() === 'ok' ? 'ส่ง DM ทดสอบแล้ว' : 'ส่ง DM ไม่สำเร็จ ดูวิธีแก้ที่หน้าบัญชี'),
+      );
+      document.getElementById('check').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        const svg = btn.querySelector('svg');
+        btn.disabled = true;
+        svg.classList.add('spin');
+        setTimeout(() => {
+          svg.classList.remove('spin');
+          btn.disabled = false;
+          const active = rules.filter((r) => r.active).length;
+          document.getElementById('last-check').innerHTML =
+            `14:33 น. <span class="faint" style="font-weight:400">ตรวจ ${active} กฎ ไม่มีกฎที่ต้องแจ้ง</span>`;
+          M.toast('ตรวจเสร็จแล้ว ไม่มีกฎที่ต้องแจ้ง');
+        }, 1100);
+      });
+
+      render();
+      M.renderMockBar();
+
+      // ---------- auth states ----------
+      const dmOk = M.dmState() === 'ok';
+      document.getElementById('dm-cell').innerHTML = dmOk
+        ? `<span class="dot"></span>DM ของ @${M.USER.username}`
+        : `<span class="dot" style="background:var(--down);box-shadow:0 0 0 3px var(--down-soft)"></span><a href="settings.html" style="color:var(--down)">ส่ง DM ไม่ได้</a>`;
+      if (!dmOk) {
+        document.querySelector('.status-strip').insertAdjacentHTML(
+          'beforebegin',
+          `<p class="note dm-warn">${M.ICON.warn}<span>ตอนนี้ส่ง DM ถึงคุณไม่ได้ กฎยังตรวจราคาอยู่แต่ข้อความจะไม่ถึงคุณ <a href="settings.html">ดูวิธีแก้ที่หน้าบัญชี</a></span></p>`,
+        );
+      }
+      if (!M.isLoggedIn()) {
+        document.querySelector('main').innerHTML = `
+          <section class="page-head"><div><h1 class="display">การแจ้งเตือนราคา</h1>
+          <p class="muted">ตั้งแจ้งเตือนราคาของคุณเอง แล้วรับเป็นข้อความส่วนตัวใน Discord</p></div></section>
+          <div class="panel gate"><div><h3>เข้าสู่ระบบเพื่อดูและจัดการการแจ้งเตือนของคุณ</h3>
+          <p>การแจ้งเตือนเป็นของแต่ละคน คนอื่นไม่เห็นกฎหรือข้อความแจ้งเตือนของคุณ</p></div>
+          <a class="btn btn-discord" href="login.html">${M.ICON.discord}เข้าสู่ระบบด้วย Discord</a></div>`;
+      }
+    </script>
+  </body>
+</html>

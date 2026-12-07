@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>เข้าสู่ระบบ — Shariah Stock Watch (mockup)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chonburi&family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/styles.css" />
+    <script src="assets/mock.js"></script>
+  </head>
+  <body>
+    <main class="login">
+      <section class="login-art">
+        <a class="brand" href="index.html" id="brand"><span>Shariah Stock Watch</span></a>
+        <figure style="margin: 0">
+          <div class="tiles" id="tiles"></div>
+          <figcaption>หุ้นชาริอะห์ทั้ง 35 ตัวในรายชื่อ สีตามการเปลี่ยนแปลงของราคาวันนี้</figcaption>
+        </figure>
+      </section>
+
+      <section class="login-main">
+        <div class="login-card">
+          <h1 class="display">เข้าสู่ระบบ</h1>
+          <p>
+            ดูราคาและกราฟได้โดยไม่ต้องเข้าสู่ระบบ เข้าสู่ระบบเมื่ออยากตั้งแจ้งเตือนราคาของคุณเอง
+            แจ้งเตือนจะส่งเป็นข้อความส่วนตัวถึงคุณใน Discord คนอื่นไม่เห็น
+          </p>
+
+          <button class="btn btn-discord btn-lg" type="button" id="login">
+            <span id="discord-icon"></span>เข้าสู่ระบบด้วย Discord
+          </button>
+
+          <ol class="steps">
+            <li>
+              <span><b>เข้าสู่ระบบด้วยบัญชี Discord</b>ไม่ต้องตั้งรหัสผ่านใหม่</span>
+            </li>
+            <li>
+              <span
+                ><b>เข้าร่วมเซิร์ฟเวอร์ของกลุ่ม ถ้ายังไม่ได้อยู่</b>บอทส่งข้อความได้เฉพาะคนที่อยู่เซิร์ฟเวอร์เดียวกัน</span
+              >
+            </li>
+            <li>
+              <span
+                ><b>ตั้งแจ้งเตือนในหน้าหุ้น</b>เมื่อราคาเข้าเงื่อนไข บอทจะส่ง DM ถึงคุณภายในประมาณ 5 นาที</span
+              >
+            </li>
+          </ol>
+
+          <p class="privacy">
+            <span id="lock-icon"></span>
+            <span
+              >เราขอเฉพาะชื่อผู้ใช้และรูปโปรไฟล์ Discord ของคุณ ไม่เห็นข้อความ เซิร์ฟเวอร์อื่น
+              หรือรายชื่อเพื่อนของคุณ</span
+            >
+          </p>
+          <a class="login-back" href="index.html">กลับไปดูรายการหุ้น</a>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const M = window.Mock;
+      document.getElementById('brand').insertAdjacentHTML('afterbegin', M.ICON.star);
+      document.getElementById('discord-icon').outerHTML = M.ICON.discord;
+      document.getElementById('lock-icon').outerHTML = M.ICON.lock;
+
+      document.getElementById('tiles').innerHTML = M.STOCKS.map((s) => {
+        const pct = M.quote(s.symbol).changePercent;
+        const mix = Math.round(20 + Math.min(1, Math.abs(pct) / 4) * 75);
+        const bg =
+          Math.abs(pct) < 0.05
+            ? 'var(--tile-0)'
+            : `color-mix(in oklab, ${pct > 0 ? '#3cbf86' : '#ef6c62'} ${mix}%, var(--tile-0))`;
+        return `<span class="tile num" style="--bg:${bg}" aria-hidden="true"><b>${s.symbol.replace('.BK', '')}</b><small>${M.fmtPct(pct)}</small></span>`;
+      }).join('');
+
+      document.getElementById('login').addEventListener('click', () => {
+        M.setLoggedIn(true);
+        location.href = 'settings.html?welcome=1';
+      });
+    </script>
+  </body>
+</html>

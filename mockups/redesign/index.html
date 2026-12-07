@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>รายการหุ้น — Shariah Stock Watch (mockup)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chonburi&family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/styles.css" />
+    <script src="assets/mock.js"></script>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="hero">
+        <div>
+          <h1 class="display">หุ้นชาริอะห์<br />ที่คุณติดตาม</h1>
+          <p class="hero-lede" id="lede"></p>
+
+          <div class="breadth" aria-label="ภาพรวมการเปลี่ยนแปลงราคาวันนี้">
+            <div class="breadth-bar" id="breadth-bar"></div>
+            <div class="breadth-legend num" id="breadth-legend"></div>
+          </div>
+
+          <p class="note">
+            <span id="warn-icon"></span>
+            <span
+              >หุ้นไทย 4 ตัวเป็นข้อมูลตัวอย่าง ไม่ใช่ผลการคัดกรองจริง แก้ได้ที่
+              <code>server/data/shariah_list.json</code></span
+            >
+          </p>
+        </div>
+
+        <div>
+          <div class="mosaic" id="mosaic"></div>
+          <div class="scale" style="margin-top: 12px">
+            <span class="num">−4%</span><span class="scale-ramp"></span><span class="num">+4%</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="watch-section" aria-labelledby="watch-title">
+        <div class="toolbar">
+          <h2 id="watch-title">ราคาทั้งหมด</h2>
+          <label class="search">
+            <span class="sr-only">ค้นหาหุ้น</span>
+            <span id="search-icon"></span>
+            <input class="field" id="q" type="search" placeholder="ค้นหา symbol หรือชื่อบริษัท" />
+          </label>
+          <div class="seg" role="radiogroup" aria-label="ตลาด" id="market">
+            <button type="button" role="radio" aria-checked="true" data-v="ALL">ทั้งหมด</button>
+            <button type="button" role="radio" aria-checked="false" data-v="TH">ไทย</button>
+            <button type="button" role="radio" aria-checked="false" data-v="US">สหรัฐฯ</button>
+          </div>
+          <label>
+            <span class="sr-only">กลุ่มอุตสาหกรรม</span>
+            <select class="field" id="sector"></select>
+          </label>
+        </div>
+
+        <table class="watch">
+          <thead>
+            <tr id="thead"></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </section>
+    </main>
+
+    <script>
+      const M = window.Mock;
+      M.renderHeader('watch');
+      document.getElementById('warn-icon').outerHTML = M.ICON.warn;
+      document.getElementById('search-icon').outerHTML = M.ICON.search;
+
+      const rows = M.STOCKS.map((s) => ({ ...s, q: M.quote(s.symbol) }));
+      M.renderMockBar();
+      const alerted = new Set(
+        M.isLoggedIn() ? M.ALERTS.filter((a) => a.active).map((a) => a.symbol) : [],
+      );
+
+      // ---------- hero ----------
+      const up = rows.filter((r) => r.q.changePercent > 0.004).length;
+      const down = rows.filter((r) => r.q.changePercent < -0.004).length;
+      const flat = rows.length - up - down;
+      document.getElementById('lede').textContent =
+        `${rows.length} ตัวในรายชื่อ ทั้งหุ้นไทย หุ้นสหรัฐฯ และ ETF ฮาลาล ราคาล่าช้าประมาณ 15 นาที`;
+      document.getElementById('breadth-bar').innerHTML = `
+        <span style="flex:${up};background:var(--up)"></span>
+        <span style="flex:${flat};background:var(--tile-0)"></span>
+        <span style="flex:${down};background:var(--down)"></span>`;
+      document.getElementById('breadth-legend').innerHTML = `
+        <span><b class="up">${up}</b> <span class="muted">ตัวขึ้น</span></span>
+        <span><b class="down">${down}</b> <span class="muted">ตัวลง</span></span>
+        ${flat ? `<span><b>${flat}</b> <span class="muted">ไม่เปลี่ยน</span></span>` : ''}`;
+
+      // ---------- mosaic ----------
+      const groups = [
+        ['หุ้นไทย', rows.filter((r) => r.market === 'TH')],
+        ['หุ้นสหรัฐฯ', rows.filter((r) => r.market === 'US' && r.sector !== 'ETF')],
+        ['ETF ฮาลาล', rows.filter((r) => r.sector === 'ETF')],
+      ];
+      function tileStyle(pct) {
+        const t = Math.min(1, Math.abs(pct) / 4);
+        const mix = Math.round(14 + t * 80);
+        if (Math.abs(pct) < 0.05) return '--bg:var(--tile-0);--fg:var(--ink)';
+        const base = pct > 0 ? 'var(--up)' : 'var(--down)';
+        return `--bg:color-mix(in oklab, ${base} ${mix}%, var(--tile-0));--fg:${mix > 52 ? 'var(--tile-ink-strong)' : 'var(--ink)'}`;
+      }
+      document.getElementById('mosaic').innerHTML = groups
+        .map(([label, list]) => {
+          const avg = list.reduce((s, r) => s + r.q.changePercent, 0) / list.length;
+          return `<div class="mosaic-group">
+            <h2>${label}<span class="num">เฉลี่ย ${M.fmtPct(avg)}</span></h2>
+            <div class="tiles">${list
+              .map(
+                (r) => `<a class="tile num" href="stock.html?s=${encodeURIComponent(r.symbol)}"
+                  style="${tileStyle(r.q.changePercent)}" title="${r.name} ${M.fmtPrice(r.q.price)} ${r.q.currency}">
+                  <b>${r.symbol.replace('.BK', '')}</b><small>${M.fmtPct(r.q.changePercent)}</small></a>`,
+              )
+              .join('')}</div></div>`;
+        })
+        .join('');
+
+      // ---------- table ----------
+      const state = { q: '', market: 'ALL', sector: 'ALL', sort: 'symbol', dir: 'asc' };
+      const COLS = [
+        ['symbol', 'หุ้น', ''],
+        ['spark', '30 วัน', 'hide-sm', false],
+        ['price', 'ราคา', 'r'],
+        ['change', 'เปลี่ยนแปลง', 'r hide-sm'],
+        ['changePercent', '%', 'r'],
+        ['volume', 'ปริมาณ', 'r hide-sm'],
+        ['bell', '', 'hide-sm', false],
+      ];
+
+      const sectors = [...new Set(rows.map((r) => r.sector))].sort();
+      const sel = document.getElementById('sector');
+      sel.innerHTML =
+        '<option value="ALL">ทุกกลุ่ม</option>' + sectors.map((s) => `<option>${s}</option>`).join('');
+
+      function renderHead() {
+        document.getElementById('thead').innerHTML = COLS.map(([key, label, cls, sortable]) => {
+          if (sortable === false) return `<th class="${cls}">${label}</th>`;
+          const active = state.sort === key;
+          const arrow = active ? (state.dir === 'asc' ? '▲' : '▼') : '';
+          return `<th class="${cls}" ${active ? `aria-sort="${state.dir === 'asc' ? 'ascending' : 'descending'}"` : ''}>
+            <button type="button" data-sort="${key}">${label}<small>${arrow}</small></button></th>`;
+        }).join('');
+      }
+
+      function renderRows() {
+        const q = state.q.trim().toLowerCase();
+        let list = rows.filter(
+          (r) =>
+            (state.market === 'ALL' || r.market === state.market) &&
+            (state.sector === 'ALL' || r.sector === state.sector) &&
+            (!q || r.symbol.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)),
+        );
+        const val = (r) =>
+          state.sort === 'symbol' ? r.symbol : state.sort in r.q ? r.q[state.sort] : r[state.sort];
+        list.sort((a, b) => {
+          const x = val(a);
+          const y = val(b);
+          const c = typeof x === 'string' ? x.localeCompare(y) : x - y;
+          return state.dir === 'asc' ? c : -c;
+        });
+
+        const body = document.getElementById('rows');
+        if (!list.length) {
+          body.innerHTML = `<tr><td colspan="7" class="empty">ไม่พบหุ้นที่ตรงกับคำค้นหรือตัวกรอง
+            <button type="button" id="clear">ล้างตัวกรอง</button></td></tr>`;
+          document.getElementById('clear').onclick = clearFilters;
+          return;
+        }
+        body.innerHTML = list
+          .map((r) => {
+            const closes = M.history(r.symbol, 460, false).slice(-30).map((c) => c.close);
+            const d = M.dirClass(r.q.changePercent);
+            const d30 = M.dirClass(closes.at(-1) - closes[0]);
+            const href = `stock.html?s=${encodeURIComponent(r.symbol)}`;
+            return `<tr data-href="${href}">
+              <td><div class="sym"><a href="${href}">${r.symbol}</a><span>${r.name}</span></div></td>
+              <td class="hide-sm"><svg class="spark" width="96" height="28" viewBox="0 0 96 28" aria-hidden="true">
+                <path d="${M.sparkPath(closes, 96, 28)}" fill="none" stroke="var(--${d30 === 'flat' ? 'ink-3' : d30})" stroke-width="1.6" stroke-linejoin="round"/></svg></td>
+              <td class="r num"><b>${M.fmtPrice(r.q.price)}</b> <span class="faint">${r.q.currency}</span></td>
+              <td class="r num hide-sm ${d}">${M.fmtChange(r.q.change)}</td>
+              <td class="r num"><span class="pill ${d}">${M.fmtPct(r.q.changePercent)}</span></td>
+              <td class="r num hide-sm muted">${M.fmtVol(r.q.volume)}</td>
+              <td class="hide-sm">${alerted.has(r.symbol) ? `<span class="bell-on" title="มีการแจ้งเตือนที่เปิดอยู่">${M.ICON.bell}</span>` : ''}</td>
+            </tr>`;
+          })
+          .join('');
+      }
+
+      function clearFilters() {
+        state.q = '';
+        state.market = 'ALL';
+        state.sector = 'ALL';
+        document.getElementById('q').value = '';
+        sel.value = 'ALL';
+        paintMarket();
+        renderRows();
+      }
+      function paintMarket() {
+        document
+          .querySelectorAll('#market button')
+          .forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === state.market)));
+      }
+
+      document.getElementById('thead').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-sort]');
+        if (!btn) return;
+        const key = btn.dataset.sort;
+        state.dir =
+          state.sort === key
+            ? state.dir === 'asc'
+              ? 'desc'
+              : 'asc'
+            : key === 'symbol'
+              ? 'asc'
+              : 'desc';
+        state.sort = key;
+        renderHead();
+        renderRows();
+      });
+      document.getElementById('rows').addEventListener('click', (e) => {
+        if (e.target.closest('a')) return;
+        const tr = e.target.closest('tr[data-href]');
+        if (tr) location.href = tr.dataset.href;
+      });
+      document.getElementById('q').addEventListener('input', (e) => {
+        state.q = e.target.value;
+        renderRows();
+      });
+      document.getElementById('market').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        state.market = b.dataset.v;
+        paintMarket();
+        renderRows();
+      });
+      sel.addEventListener('change', () => {
+        state.sector = sel.value;
+        renderRows();
+      });
+
+      renderHead();
+      renderRows();
+    </script>
+  </body>
+</html>
