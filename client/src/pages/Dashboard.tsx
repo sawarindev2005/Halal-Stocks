@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { QUOTES_REFRESH_MS, useQuotes, useStocks } from '../api/client';
 import { ErrorState } from '../components/ErrorState';
-import { AlertIcon, RefreshIcon, SearchIcon } from '../components/icons';
+import { RefreshIcon, SearchIcon } from '../components/icons';
 import { MarketBreadth, MarketMosaic } from '../components/MarketMosaic';
 import { StockTable, StockTableSkeleton } from '../components/StockTable';
 import { formatTime } from '../lib/format';
@@ -75,7 +75,6 @@ export function Dashboard() {
       ),
     [stocks, quotesQuery.data, query, market, sector, sortKey, sortDir],
   );
-  const sampleStocks = stocks.filter((s) => /sample/i.test(s.screenedBy));
   const failedCount = quotesQuery.data?.filter((r) => !r.ok).length ?? 0;
   const filtersActive = query !== '' || market !== 'ALL' || sector !== 'ALL';
 
@@ -115,27 +114,6 @@ export function Dashboard() {
             <MarketBreadth rows={allRows} />
           </div>
           <MarketMosaic rows={allRows} />
-        </div>
-      )}
-
-      {sampleStocks.length > 0 && (
-        <div className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-          <AlertIcon className="mt-0.5 shrink-0" />
-          <p>
-            {sampleStocks.length === stocks.length ? (
-              <>
-                รายชื่อหุ้นตอนนี้เป็น<strong className="font-semibold">ข้อมูลตัวอย่าง</strong>
-              </>
-            ) : (
-              <>
-                {sampleStocks.length} ตัวเป็น
-                <strong className="font-semibold">ข้อมูลตัวอย่าง</strong> (
-                {sampleStocks.map((s) => s.symbol).join(', ')})
-              </>
-            )}{' '}
-            ไม่ใช่ผลการคัดกรองจริง — แก้ไขได้ที่{' '}
-            <code className="text-xs">server/data/shariah_list.json</code>
-          </p>
         </div>
       )}
 

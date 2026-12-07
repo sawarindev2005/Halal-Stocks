@@ -335,11 +335,6 @@ function DetailContent({
                 value={<span className="font-sans">{stock.screenedBy}</span>}
               />
               <Stat label="อัปเดตเมื่อ" value={formatDate(stock.updatedAt)} />
-              {/sample/i.test(stock.screenedBy) && (
-                <p className="mt-1 flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400">
-                  <AlertIcon className="mt-0.5 shrink-0" /> ข้อมูลตัวอย่าง ไม่ใช่ผลคัดกรองจริง
-                </p>
-              )}
             </>
           ) : (
             <p className="flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-400">

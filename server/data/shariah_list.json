@@ -1,37 +1,37 @@
 {
-  "_notice": "US entries: from https://dime.co.th/th/articles/halal-etf-list (published 2025-02-21, data as of 2025-02-10; Dime cites Zoya, Musaffa and fund websites). ETFs = the 16 funds Dime lists as halal. Stocks = top holdings Dime lists for the 7 Shariah-index ETFs (SPUS, HLAL, SPSK, SPRE, SPTE, SPWO, UMMA); holdings of the 9 sector ETFs were left out because they are not screened individually. Skipped: Goodman Group, Meituan, Infineon (not US-listed) and AvalonBay/AVB (merged into Vivmark Residential, VMRK, in Aug 2026 - no longer trades; VMRK was not screened by this source). Thai (.BK) entries are still SAMPLE DATA. Holdings change over time - re-check before relying on this list.",
+  "_notice": "US entries: from https://dime.co.th/th/articles/halal-etf-list (published 2025-02-21, data as of 2025-02-10; Dime cites Zoya, Musaffa and fund websites). ETFs = the 16 funds Dime lists as halal. Stocks = top holdings Dime lists for the 7 Shariah-index ETFs (SPUS, HLAL, SPSK, SPRE, SPTE, SPWO, UMMA); holdings of the 9 sector ETFs were left out because they are not screened individually. Skipped: Goodman Group, Meituan, Infineon (not US-listed) and AvalonBay/AVB (merged into Vivmark Residential, VMRK, in Aug 2026 - no longer trades; VMRK was not screened by this source). TH entries: the top 4 individual-stock holdings (as of 2020-04-30) of MFC Islamic Fund (MIF), a Thai mutual fund benchmarked against the FTSE SET Shariah Index - see server/data/README.md. Holdings change over time - re-check before relying on this list.",
   "stocks": [
+    {
+      "symbol": "PTT.BK",
+      "name": "PTT Public Company Limited",
+      "market": "TH",
+      "sector": "Energy",
+      "screenedBy": "ถือโดย MFC Islamic Fund (MIF) 14.39% ของ NAV",
+      "updatedAt": "2020-04-30"
+    },
+    {
+      "symbol": "SCC.BK",
+      "name": "Siam Cement Public Company Limited",
+      "market": "TH",
+      "sector": "Construction Materials",
+      "screenedBy": "ถือโดย MFC Islamic Fund (MIF) 9.57% ของ NAV",
+      "updatedAt": "2020-04-30"
+    },
     {
       "symbol": "ADVANC.BK",
       "name": "Advanced Info Service",
       "market": "TH",
       "sector": "Telecommunications",
-      "screenedBy": "SAMPLE DATA - replace",
-      "updatedAt": "2026-01-01"
+      "screenedBy": "ถือโดย MFC Islamic Fund (MIF) 8.86% ของ NAV",
+      "updatedAt": "2020-04-30"
     },
     {
-      "symbol": "PTTEP.BK",
-      "name": "PTT Exploration and Production",
+      "symbol": "BDMS.BK",
+      "name": "Bangkok Dusit Medical Services",
       "market": "TH",
-      "sector": "Energy",
-      "screenedBy": "SAMPLE DATA - replace",
-      "updatedAt": "2026-01-01"
-    },
-    {
-      "symbol": "CPALL.BK",
-      "name": "CP All",
-      "market": "TH",
-      "sector": "Consumer Staples",
-      "screenedBy": "SAMPLE DATA - replace",
-      "updatedAt": "2026-01-01"
-    },
-    {
-      "symbol": "DELTA.BK",
-      "name": "Delta Electronics (Thailand)",
-      "market": "TH",
-      "sector": "Technology",
-      "screenedBy": "SAMPLE DATA - replace",
-      "updatedAt": "2026-01-01"
+      "sector": "Healthcare",
+      "screenedBy": "ถือโดย MFC Islamic Fund (MIF) 7.37% ของ NAV",
+      "updatedAt": "2020-04-30"
     },
     {
       "symbol": "AAPL",
