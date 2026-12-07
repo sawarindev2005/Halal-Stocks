@@ -13,11 +13,22 @@ import { formatDate, formatDateTime } from '../lib/format';
 const buttonClass =
   'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700';
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+function Card({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children?: ReactNode;
+}) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-      <h2 className="font-display text-lg font-semibold">{title}</h2>
-      <div className="mt-3 space-y-3 text-sm">{children}</div>
+      <h2 className="font-display text-lg">{title}</h2>
+      {description && (
+        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{description}</p>
+      )}
+      {children && <div className="mt-4 space-y-3 text-sm">{children}</div>}
     </section>
   );
 }
@@ -29,9 +40,11 @@ export function Settings() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <h1 className="font-display text-2xl font-semibold tracking-tight">
-        บัญชีและการรับแจ้งเตือน
-      </h1>
+      <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-[2.25rem]">
+          บัญชีและการรับแจ้งเตือน
+        </h1>
+      </div>
 
       {me.isPending ? (
         <Skeleton className="h-64 w-full" />
@@ -55,12 +68,11 @@ export function Settings() {
             </p>
           )}
           <DeliveryCard user={me.data.user} auth={me.data.auth} />
-          <Card title="ข่าวสรุปรายวัน">
-            <p className="text-slate-600 dark:text-slate-300">
-              ข่าวสรุปหุ้นชาริอะห์ทุกเช้าส่งเข้าห้องข่าวรวมของเซิร์ฟเวอร์ Discord
-              ทุกคนในเซิร์ฟเวอร์เห็นเหมือนกัน ไม่ได้ส่งทาง DM
-            </p>
-          </Card>
+          <Card
+            title="ข่าวสรุปรายวัน"
+            description="ข่าวสรุปหุ้นชาริอะห์ทุกเช้าส่งเข้าห้องข่าวรวมของเซิร์ฟเวอร์ Discord ทุกคนในเซิร์ฟเวอร์เห็นเหมือนกัน ไม่ได้ส่งทาง DM"
+          />
+
           <AccountCard user={me.data.user} />
         </>
       )}
@@ -85,27 +97,29 @@ function DeliveryCard({ user, auth }: { user: Me; auth: MeResponse['auth'] }) {
     );
   }
 
-  const toneClass =
+  const badgeClass =
     info.tone === 'ok'
-      ? 'text-emerald-700 dark:text-emerald-400'
+      ? 'bg-up text-white'
       : info.tone === 'warn'
-        ? 'text-amber-700 dark:text-amber-400'
-        : 'text-slate-600 dark:text-slate-300';
+        ? 'bg-amber-500 text-white'
+        : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300';
   const showInvite = auth.inviteUrl && user.dmStatus !== 'ok';
 
   return (
     <Card title="การรับแจ้งเตือน">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className={`flex items-center gap-1.5 font-medium ${toneClass}`}>
-            {info.tone === 'ok' ? <CheckIcon /> : info.tone === 'warn' ? <AlertIcon /> : null}
-            ข้อความส่วนตัว (DM): {info.label}
-          </p>
-          {user.dmCheckedAt && (
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              ตรวจล่าสุด {formatDateTime(user.dmCheckedAt)}
-            </p>
-          )}
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-slate-50 p-3.5 dark:bg-slate-800/60">
+        <div className="flex items-start gap-3">
+          <span className={`grid size-8 shrink-0 place-items-center rounded-full ${badgeClass}`}>
+            {info.tone === 'ok' ? <CheckIcon /> : <AlertIcon />}
+          </span>
+          <div>
+            <p className="font-medium">ข้อความส่วนตัว (DM): {info.label}</p>
+            {user.dmCheckedAt && (
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                ตรวจล่าสุด {formatDateTime(user.dmCheckedAt)}
+              </p>
+            )}
+          </div>
         </div>
         <button
           type="button"

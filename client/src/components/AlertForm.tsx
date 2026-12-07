@@ -26,6 +26,13 @@ interface Props {
 const fieldClass =
   'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 focus:outline-none dark:border-slate-700 dark:bg-slate-900';
 
+const CONDITION_HINTS: Record<AlertCondition, string> = {
+  price_above: 'ราคาล่าสุดสูงกว่าที่ตั้งไว้',
+  price_below: 'ราคาล่าสุดต่ำกว่าที่ตั้งไว้',
+  change_up: '% เปลี่ยนแปลงวันนี้ ตั้งแต่ราคาปิดเมื่อวาน',
+  change_down: '% ที่ลดลงวันนี้ ตั้งแต่ราคาปิดเมื่อวาน',
+};
+
 export function AlertForm({ symbol, quote }: Props) {
   const id = useId();
   const [condition, setCondition] = useState<AlertCondition>('price_below');
@@ -63,27 +70,34 @@ export function AlertForm({ symbol, quote }: Props) {
       : 'ราคา';
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-3" aria-label="เพิ่มการแจ้งเตือน">
-      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-        <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
-          เงื่อนไข
-          <select
-            className={`${fieldClass} mt-1`}
-            value={condition}
-            onChange={(e) => {
-              setCondition(e.target.value as AlertCondition);
+    <form onSubmit={submit} noValidate className="space-y-4" aria-label="เพิ่มการแจ้งเตือน">
+      <div role="radiogroup" aria-label="เงื่อนไข" className="grid grid-cols-2 gap-2">
+        {ALERT_CONDITIONS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={condition === c}
+            onClick={() => {
+              setCondition(c);
               create.reset();
             }}
+            className={`rounded-lg border px-3 py-2.5 text-left transition ${
+              condition === c
+                ? 'border-brand-600 bg-brand-100 shadow-[inset_0_0_0_1px_var(--color-brand-600)] dark:border-brand-400 dark:bg-brand-100'
+                : 'border-slate-300 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800'
+            }`}
           >
-            {ALERT_CONDITIONS.map((c) => (
-              <option key={c} value={c}>
-                {CONDITION_LABELS[c]}
-                {isPercentCondition(c) ? ' (%)' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
+            <b className="block text-sm font-semibold">
+              {CONDITION_LABELS[c]}
+              {isPercentCondition(c) ? ' %' : ''}
+            </b>
+            <span className="text-xs text-slate-400 dark:text-slate-500">{CONDITION_HINTS[c]}</span>
+          </button>
+        ))}
+      </div>
 
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
         <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
           {percent ? 'เปอร์เซ็นต์' : `ราคา${quote?.currency ? ` (${quote.currency})` : ''}`}
           <div className="relative mt-1">
@@ -92,7 +106,7 @@ export function AlertForm({ symbol, quote }: Props) {
               inputMode="decimal"
               step="any"
               min="0"
-              className={`${fieldClass} num ${percent ? 'pr-8' : ''}`}
+              className={`${fieldClass} num text-base ${percent ? 'pr-8' : ''}`}
               placeholder={placeholder}
               value={threshold}
               onChange={(e) => {
@@ -127,6 +141,20 @@ export function AlertForm({ symbol, quote }: Props) {
         </label>
       </div>
 
+      {threshold !== '' && !error && (
+        <p className="rounded-lg bg-slate-100 px-3 py-2.5 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          จะแจ้งเตือนเมื่อ{' '}
+          <strong className="font-semibold text-slate-900 dark:text-white">
+            {symbol} {CONDITION_LABELS[condition]} {percent ? `${value}%` : formatPrice(value)}
+          </strong>
+          {metNow && (
+            <span className="mt-1 block font-medium text-amber-700 dark:text-amber-400">
+              ตอนนี้เข้าเงื่อนไขอยู่แล้ว — จะแจ้งเตือนในรอบตรวจถัดไป
+            </span>
+          )}
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
@@ -141,10 +169,6 @@ export function AlertForm({ symbol, quote }: Props) {
           ) : create.isError ? (
             <span className="text-red-700 dark:text-red-400">
               {alertErrorMessage(create.error)}
-            </span>
-          ) : metNow ? (
-            <span className="text-amber-700 dark:text-amber-400">
-              ตอนนี้เข้าเงื่อนไขอยู่แล้ว — จะแจ้งเตือนในรอบตรวจถัดไป
             </span>
           ) : create.isSuccess ? (
             <span className="text-emerald-700 dark:text-emerald-400">บันทึกแล้ว</span>

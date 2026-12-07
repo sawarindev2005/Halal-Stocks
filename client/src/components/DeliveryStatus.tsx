@@ -5,11 +5,8 @@ import { alertErrorMessage, scheduleLabel } from '../lib/alerts';
 import { DM_STATUS_INFO } from '../lib/auth';
 import { formatHm } from '../lib/format';
 import { ErrorState } from './ErrorState';
-import { AlertIcon, CheckIcon, RefreshIcon } from './icons';
+import { AlertIcon, RefreshIcon } from './icons';
 import { Skeleton } from './Skeleton';
-
-const buttonClass =
-  'inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700';
 
 interface Props {
   user: Me;
@@ -18,12 +15,15 @@ interface Props {
   showCheckNow?: boolean;
 }
 
-/** Where this user's alerts go, when the next check runs, and problems from the last check. */
+const cellClass =
+  'px-4 py-3.5 border-slate-200 dark:border-slate-800 [&:not(:last-child)]:border-b sm:[&:not(:last-child)]:border-b-0 sm:[&:not(:last-child)]:border-r';
+
+/** Where this user's alerts go, when the next check runs, and problems from the last check — a status strip. */
 export function DeliveryStatus({ user, botConfigured, showCheckNow = false }: Props) {
   const status = useAlertStatus();
   const check = useCheckAlertsNow();
 
-  if (status.isPending) return <Skeleton className="h-11 w-full" />;
+  if (status.isPending) return <Skeleton className="h-16 w-full" />;
   if (status.isError) {
     return (
       <ErrorState
@@ -58,50 +58,60 @@ export function DeliveryStatus({ user, botConfigured, showCheckNow = false }: Pr
   }
 
   const dm = DM_STATUS_INFO[user.dmStatus];
-  const fallbackNote = user.dmFallback ? ' (ถ้า DM ไม่ถึง จะส่งเข้าห้องรวมแทน)' : '';
+  const deliveryLabel = !botConfigured
+    ? 'ส่งเข้าห้องรวม'
+    : dm.tone === 'warn'
+      ? dm.label
+      : `DM ถึง ${user.displayName}`;
+  const deliveryTone = !botConfigured || dm.tone !== 'warn' ? 'up' : 'warn';
 
   return (
-    <div
-      data-testid="delivery-status"
-      className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-800/40"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600 dark:text-slate-300">
-          {!botConfigured ? (
-            <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
-              <CheckIcon /> ส่งเข้าห้องแจ้งเตือนรวม พร้อมแท็กชื่อคุณ
-            </span>
-          ) : dm.tone === 'warn' ? (
+    <div>
+      <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white text-sm sm:grid-cols-[auto_1fr_1fr_auto] dark:border-slate-800 dark:bg-slate-900">
+        <div className={cellClass}>
+          <div className="text-xs text-slate-400 dark:text-slate-500">ส่งแจ้งเตือนไปที่</div>
+          {deliveryTone === 'warn' ? (
             <Link
               to="/settings"
-              className="inline-flex items-center gap-1 font-medium text-amber-700 hover:underline dark:text-amber-400"
+              className="mt-0.5 flex items-center gap-1.5 font-semibold text-amber-700 hover:underline dark:text-amber-400"
             >
-              <AlertIcon /> {dm.label}: แจ้งเตือนยังส่งไม่ถึงคุณ · แก้ไข
+              <span className="size-2 shrink-0 rounded-full bg-amber-500" />
+              {deliveryLabel} · แก้ไข
             </Link>
           ) : (
-            <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
-              <CheckIcon /> ส่งทาง DM ถึง {user.displayName}
-              {fallbackNote}
-            </span>
+            <div className="mt-0.5 flex items-center gap-1.5 font-semibold">
+              <span className="size-2 shrink-0 rounded-full bg-up shadow-[0_0_0_3px_var(--color-up-soft)]" />
+              {deliveryLabel}
+            </div>
           )}
-          <span>· ตรวจราคา{scheduleLabel(schedule)}</span>
-          {nextCheckAt && <span>· รอบถัดไป {formatHm(nextCheckAt)}</span>}
-        </p>
+        </div>
+        <div className={cellClass}>
+          <div className="text-xs text-slate-400 dark:text-slate-500">รอบตรวจ</div>
+          <div className="num mt-0.5 font-semibold">{scheduleLabel(schedule)}</div>
+        </div>
+        <div className={cellClass}>
+          <div className="text-xs text-slate-400 dark:text-slate-500">ตรวจรอบถัดไป</div>
+          <div className="num mt-0.5 font-semibold">
+            {nextCheckAt ? formatHm(nextCheckAt) : '—'}
+          </div>
+        </div>
         {showCheckNow && (
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={() => check.mutate()}
-            disabled={check.isPending}
-          >
-            <RefreshIcon className={check.isPending ? 'animate-spin' : ''} /> ตรวจตอนนี้
-          </button>
+          <div className={`${cellClass} flex items-center`}>
+            <button
+              type="button"
+              onClick={() => check.mutate()}
+              disabled={check.isPending}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <RefreshIcon className={check.isPending ? 'animate-spin' : ''} /> ตรวจตอนนี้
+            </button>
+          </div>
         )}
       </div>
 
-      <div aria-live="polite" className="space-y-1 text-xs">
+      <div aria-live="polite" className="mt-2 space-y-1 text-xs">
         {check.isSuccess && (
-          <p className="text-slate-600 dark:text-slate-300">
+          <p className="text-slate-500 dark:text-slate-400">
             ตรวจแล้ว {check.data.checked} กฎ · ส่งแจ้งเตือน {check.data.triggered} ข้อความ
             {check.data.triggered === 0 && ' (ไม่มีกฎที่เข้าเงื่อนไข หรือยังอยู่ในช่วงพัก)'}
           </p>

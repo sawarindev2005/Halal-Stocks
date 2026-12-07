@@ -32,22 +32,22 @@ interface Props {
 
 const PALETTE = {
   light: {
-    text: '#4a556f',
-    grid: '#e8ecf3',
-    border: '#d6dce7',
-    up: '#16a34a',
-    down: '#dc2626',
-    volUp: 'rgba(22,163,74,0.35)',
-    volDown: 'rgba(220,38,38,0.35)',
+    text: '#565066',
+    grid: '#eceef2',
+    border: '#dcdde4',
+    up: '#17865a',
+    down: '#c2413a',
+    volUp: 'rgba(23,134,90,0.3)',
+    volDown: 'rgba(194,65,58,0.3)',
   },
   dark: {
-    text: '#8a95ad',
-    grid: '#232b42',
-    border: '#374059',
-    up: '#22c55e',
-    down: '#ef4444',
-    volUp: 'rgba(34,197,94,0.35)',
-    volDown: 'rgba(239,68,68,0.35)',
+    text: '#b2acc0',
+    grid: '#221f2e',
+    border: '#2f2b3c',
+    up: '#3cbf86',
+    down: '#ef6c62',
+    volUp: 'rgba(60,191,134,0.3)',
+    volDown: 'rgba(239,108,98,0.3)',
   },
 } as const;
 

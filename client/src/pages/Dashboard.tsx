@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { QUOTES_REFRESH_MS, useQuotes, useStocks } from '../api/client';
 import { ErrorState } from '../components/ErrorState';
 import { AlertIcon, RefreshIcon, SearchIcon } from '../components/icons';
+import { MarketBreadth, MarketMosaic } from '../components/MarketMosaic';
 import { StockTable, StockTableSkeleton } from '../components/StockTable';
 import { formatTime } from '../lib/format';
 import {
@@ -64,6 +65,7 @@ export function Dashboard() {
   const { query, market, sector, sortKey, sortDir, update } = useWatchlistParams();
 
   const sectors = useMemo(() => sectorsOf(stocks), [stocks]);
+  const allRows = useMemo(() => buildRows(stocks, quotesQuery.data), [stocks, quotesQuery.data]);
   const rows = useMemo(
     () =>
       sortRows(
@@ -102,6 +104,19 @@ export function Dashboard() {
           disabled={symbols.length === 0}
         />
       </div>
+
+      {stocks.length > 0 && (
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]">
+          <div>
+            <p className="max-w-[34ch] text-sm text-slate-600 dark:text-slate-300">
+              ภาพรวมตลาดวันนี้ แต่ละแผ่นคือหุ้นหนึ่งตัว สีเข้มขึ้นตาม % ที่เปลี่ยนแปลง —
+              แตะเพื่อดูรายละเอียด
+            </p>
+            <MarketBreadth rows={allRows} />
+          </div>
+          <MarketMosaic rows={allRows} />
+        </div>
+      )}
 
       {sampleStocks.length > 0 && (
         <div className="flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">

@@ -38,8 +38,8 @@ export type MaPeriod = (typeof MA_PERIODS)[number];
 
 /** Distinct from the green/red candle colours and readable on both themes. */
 export const MA_COLORS: Record<MaPeriod, string> = {
-  20: '#f59e0b',
-  50: '#0d9488',
-  100: '#a855f7',
-  200: '#ec4899',
+  20: '#c98d1e',
+  50: '#7b4fa6',
+  100: '#2a8796',
+  200: '#8a8499',
 };
