@@ -30,7 +30,7 @@ const MARKET_LABELS: Record<Market, string> = { TH: 'ตลาดไทย', US:
 
 /** The zellige-mosaic market overview: one octagon tile per stock, grouped by market. */
 export function MarketMosaic({ rows }: { rows: WatchlistRow[] }) {
-  const groups = (['TH', 'US'] as Market[])
+  const groups = (['US', 'TH'] as Market[])
     .map((market) => ({ market, items: rows.filter((r) => r.stock.market === market) }))
     .filter((g) => g.items.length > 0);
 
